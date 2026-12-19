@@ -1,0 +1,438 @@
+import { T, canvas, Pool, Batch, quat, half, planeGeo, boxGeo, sphereG, cylG, flat } from './kit.js'
+import { V, R, TAU, upYaw } from './sim.js'
+const rand = Math.random
+const colorPick = a => a[Math.floor(rand() * a.length)]
+// Flattened blades catch the light on the far edge of the impression.
+// Rounded cartoon mittens and elongated shoes keep the silhouette playful.
+function grassPrint() {
+  return canvas(192, 256, g => {
+    g.lineJoin = g.lineCap = 'round'
+    for (const [dy, c] of [
+      [5, '#cbea72b9'],
+      [0, '#2f541aab'],
+      [-4, '#1c4418b0'],
+    ]) {
+      g.save()
+      g.translate(96, dy)
+      g.strokeStyle = g.fillStyle = c
+      const oval = (x, y, w, h, ang = 0) => {
+        g.beginPath()
+        g.ellipse(x, y, w, h, ang, 0, TAU)
+        g.fill()
+      }
+      const line = (w, ...points) => {
+        g.lineWidth = w
+        g.beginPath()
+        for (const [x, y] of points) g.lineTo(x, y)
+        g.stroke()
+      }
+      oval(0, 51, 24, 24)
+      oval(0, 101, 28, 40)
+      for (const a of [-1, 1]) {
+        line(17, [12 * a, 87], [42 * a, 90], [68 * a, 53])
+        oval(69 * a, 47, 12, 14)
+        for (let i = -1; i <= 1; i++) line(6, [68 * a, 44], [a * (73 + 10 * i), 27 + 3 * i * i])
+        line(20, [12 * a, 127], [21 * a, 167], [48 * a, 199])
+        oval(a * 54, 204, 21, 11, -0.57 * a)
+      }
+      g.restore()
+    }
+  })
+}
+export class Effects {
+  constructor(stage, sim) {
+    this.stage = stage
+    this.sim = sim
+    this.parts = []
+    this.items = []
+    this.streams = []
+    this.tracks = []
+    this.stains = []
+    this.impressions = []
+    const A = stage.art,
+      scene = stage.scene
+    const soft = flat(0xffffff, { transparent: true, map: A.glow, depthWrite: false, opacity: 0.57 })
+    const ink = flat(0xffffff, {
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    })
+    const pizza = new Batch()
+    pizza.tube(0xed9b33, 0, 0, 0, 0.26, 0.048, undefined, 16)
+    pizza.tube(0xffdb56, 0, 0.025, 0, 0.229, 0.013, undefined, 16)
+    for (let i = 0; i < 9; i++)
+      pizza.tube(
+        0xd8351c,
+        Math.sin(i * 4.4) * 0.154,
+        0.037,
+        Math.cos(i * 4.4) * 0.154,
+        0.04,
+        0.01,
+        undefined,
+        7
+      )
+    const shoe = new Batch()
+      .round(0x282731, 0, 0, 0, 0.16, 0.154, 0.31, 0.06, undefined, 1)
+      .box(0xffffff, 0, -0.076, 0, 0.165, 0.035, 0.311)
+    const hat = new Batch().tube(0x252326, 0, 0, 0, 0.23, 0.033).tube(0xb04822, 0, 0.067, 0, 0.153, 0.115)
+    this.pools = {
+      smoke: new Pool(scene, planeGeo, soft, 470, false, false),
+      sparks: new Pool(scene, boxGeo, A.light, 900, false, false),
+      fleck: new Pool(scene, boxGeo, A.basic, 1550, false),
+      water: new Pool(scene, sphereG(5), A.light, 980, false, false),
+      tracks: new Pool(scene, planeGeo, ink, 840, false, false),
+      impression: new Pool(
+        scene,
+        planeGeo,
+        flat(0xffffff, {
+          map: grassPrint(),
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+        }),
+        32,
+        false,
+        false
+      ),
+      fruit: new Pool(scene, sphereG(7), A.basic, 180, true),
+      coin: new Pool(scene, cylG(10), A.metal, 140, false),
+      pizza: new Pool(scene, pizza.geo(), A.basic, 40),
+      hat: new Pool(scene, hat.geo(), A.basic, 38),
+      shoe: new Pool(scene, shoe.geo(), A.basic, 70),
+      panel: new Pool(scene, boxGeo, A.metal, 40),
+      glass: new Pool(scene, boxGeo, A.metal, 600, false),
+      glow: new Pool(scene, planeGeo, A.flare, 270, false, false),
+    }
+    this.lastSmoke = 0
+    this.lastTrack = 0
+  }
+  burst(p, type, count, power = 5, color, inherit) {
+    for (let i = 0; i < count && this.parts.length < 2400; i++) {
+      let v = new V(rand() - 0.5, rand() * 0.83 + 0.15, rand() - 0.5).multiplyScalar(
+        power * (0.4 + rand() * 0.97)
+      )
+      let pt = p.clone(),
+        life = 0.3 + rand() * 0.43,
+        sx = 0.035,
+        sy = 0.035,
+        sz = 0.125,
+        c = color,
+        g = 14,
+        drag = 0.9
+      if (inherit) v.addScaledVector(inherit, 0.26)
+      if (type === 'sparks') {
+        c = c || new T.Color(4, 1.3 + rand(), 0.22)
+        sx = sy = 0.019
+        sz = 0.09 + rand() * 0.19
+        life *= 0.9
+      }
+      if (type === 'smoke') {
+        c = c || 0xbbbfc5
+        g = -0.9
+        drag = 3.1
+        life *= 2.38
+        sx = 1.13 + rand() * 1.22
+      }
+      if (type === 'glass') {
+        c = c || colorPick([0xccf5ff, 0x8097ad, 0xe3f7fa])
+        life *= 2.82
+        sx = 0.026
+        sy = 0.11
+        sz = 0.13
+      }
+      if (type === 'fleck') {
+        c = c || colorPick([0xfffaf4, 0xc3e6ee, 0xfffcdd])
+        life *= 5.6
+        sx = 0.23
+        sy = 0.008
+        sz = 0.151
+        g = 6.9
+        drag = 1.34
+      }
+      if (type === 'water') {
+        c = c || colorPick([0x99deff, 0xa9dbe8, 0xecfeff, 0x77c2ee])
+        sx = 0.041
+        sy = 0.093
+        sz = 0.041
+        g = 12
+        life = 2.24
+        drag = 0.41
+      }
+      this.parts.push({
+        p: pt,
+        v,
+        life,
+        t: 0,
+        sx,
+        sy,
+        sz,
+        type,
+        c,
+        g,
+        drag,
+        q: quat(rand() * TAU, rand() * TAU, rand() * TAU),
+        ground: p.y < -0.6 ? -4.12 : 0.088,
+      })
+    }
+  }
+  clearDebris() {
+    this.parts.length = this.impressions.length = this.tracks.length = this.stains.length = 0
+    this.streams = this.streams.filter(s => s.park)
+    for (const it of this.items) this.removeItem(it)
+    this.items.length = 0
+  }
+  removeItem(it) {
+    this.sim.remove(it.body)
+    if (it.mesh) {
+      it.mesh.removeFromParent()
+      it.mesh.material.dispose()
+      it.mesh.geometry.dispose()
+    }
+  }
+  detach(car, id, obj) {
+    // Use the dented render mesh on a separate rigid body. Door shells share
+    // the body's vertex layout, so bounds are computed on indexed faces only.
+    const geo = obj.geometry.toNonIndexed()
+    geo.computeBoundingBox()
+    const centre = geo.boundingBox.getCenter(new V()),
+      size = geo.boundingBox.getSize(new V())
+    geo.translate(-centre.x, -centre.y, -centre.z)
+    const p = centre.clone().applyQuaternion(obj.quaternion).add(obj.position)
+    p.y -= car.s.com
+    p.applyQuaternion(car.rot).add(car.pos)
+    const v = car.vel.clone().multiplyScalar(0.76)
+    const rot = car.rot.clone().multiply(obj.quaternion)
+    const door = id === 'left' || id === 'right'
+    const out = new V(door ? Math.sign(centre.x) : 0, 0.3, door ? 0 : Math.sign(centre.z)).applyQuaternion(
+      car.rot
+    )
+    p.addScaledVector(out, 0.31)
+    v.addScaledVector(out, 3.8)
+    const body = this.sim.world.createRigidBody(
+      R.RigidBodyDesc.dynamic()
+        .setTranslation(p.x, p.y, p.z)
+        .setRotation(rot)
+        .setLinvel(v.x, v.y, v.z)
+        .setAngvel(new V(3, 5, 4))
+        .setAngularDamping(0.71)
+    )
+    this.sim.add(
+      R.ColliderDesc.cuboid(
+        Math.max(0.04, size.x * 0.46),
+        Math.max(0.05, size.y * 0.46),
+        Math.max(0.06, size.z * 0.46)
+      )
+        .setMass(door ? 36 : 20)
+        .setFriction(0.67)
+        .setRestitution(0.26),
+      { kind: 'debris', cause: car.cause },
+      body
+    )
+    const mesh = new T.Mesh(geo, obj.material.clone())
+    mesh.position.copy(p)
+    mesh.quaternion.copy(rot)
+    mesh.castShadow = mesh.receiveShadow = true
+    this.stage.scene.add(mesh)
+    this.items.push({ mesh, body, life: 27 })
+  }
+  scatter(p, type, count, power = 5, col, size, vel, cause = false) {
+    for (let n = 0; n < count && this.items.length < 170; n++) {
+      const apple = type === 'fruit',
+        coin = type === 'coin',
+        panel = type === 'panel'
+      const c =
+        col || (apple ? colorPick([0xe93924, 0xf6a117, 0x87bf27, 0xd0182a]) : coin ? 0xffbe13 : 0xffffff)
+      const pos = p.clone().add(new V(rand() - 0.5, rand() * 0.84 + 0.11, rand() - 0.5))
+      const v = new V(rand() - 0.5, 0.36 + rand() * 0.66, rand() - 0.5).multiplyScalar(power)
+      if (vel) v.addScaledVector(vel, 0.61)
+      const body = this.sim.world.createRigidBody(
+        R.RigidBodyDesc.dynamic()
+          .setTranslation(pos.x, pos.y, pos.z)
+          .setRotation(quat(rand() * PI, rand() * TAU, rand() * TAU))
+          .setLinvel(v.x, v.y, v.z)
+          .setAngvel(new V(rand() * 18, rand() * 17, rand() * 9))
+          .setAngularDamping(0.48)
+      )
+      const scale = size || (apple ? [0.105, 0.105, 0.105] : coin ? [0.088, 0.021, 0.088] : [1, 1, 1])
+      const shape = apple
+        ? R.ColliderDesc.ball(0.105)
+        : panel
+          ? R.ColliderDesc.cuboid(...size.map(v => v * 0.5))
+          : type === 'pizza'
+            ? R.ColliderDesc.cylinder(0.034, 0.252)
+            : R.ColliderDesc.cuboid(coin ? 0.072 : 0.11, coin ? 0.023 : 0.069, coin ? 0.072 : 0.124)
+      this.sim.add(
+        shape
+          .setMass(panel ? 26 : 0.44)
+          .setRestitution(apple ? 0.64 : 0.44)
+          .setFriction(0.67),
+        panel ? { kind: 'debris', cause } : null,
+        body
+      )
+      this.items.push({ type, c, body, scale, life: 9 + rand() * 16 })
+    }
+  }
+  stream(p, ttl = 9, park = false) {
+    this.streams.push({ p, ttl, park, next: 0 })
+  }
+  imprint(p, dir) {
+    if (this.impressions.length >= 32) this.impressions.shift()
+    this.impressions.push({ x: p.x, z: p.z, q: quat(-half, Math.atan2(-dir.x, -dir.z)), life: 18 })
+  }
+  paint(p, color) {
+    for (let i = 0; i < 18; i++)
+      this.stains.push({
+        p: p.clone().add(new V(rand() * 6 - 3, 0, rand() * 6 - 3)),
+        c: color,
+        s: rand() * 1.54 + 0.34,
+        q: quat(-half, rand() * TAU),
+        life: 42,
+      })
+  }
+  tyre(c, dt) {
+    this.lastSmoke -= dt
+    this.lastTrack -= dt
+    if (this.lastSmoke <= 0) {
+      if (c.damage > 32) {
+        const p = new V(0.3, c.s.h * 0.4, -c.s.l * 0.34).applyQuaternion(c.rot).add(c.pos)
+        this.burst(p, 'smoke', c.damage > 78 ? 3 : 1, 1.72, c.damage > 76 ? 0x24232b : 0x51545b)
+      }
+      for (const w of c.wheels)
+        if (w.ground && w.slip > 0.47 && c.kph > 11) this.burst(w.point, 'smoke', 1, 1.61, 0xd0cebf)
+      this.lastSmoke = 0.042
+    }
+    if (this.lastTrack <= 0) {
+      for (const w of c.wheels)
+        if (w.ground && w.slip > 0.39 && c.kph > 6) {
+          this.tracks.push({
+            p: w.point.clone(),
+            q: quat(-half, c.yaw + w.steer),
+            life: 28,
+            len: Math.max(0.26, c.kph / 123),
+          })
+        }
+      this.lastTrack = 0.019
+    }
+  }
+  update(dt, player, blocks) {
+    const pool = this.pools,
+      cam = this.stage.camera
+    for (let p of Object.values(pool)) p.clear()
+    const t = this.sim.time
+    for (let b of blocks)
+      if (b.fountain) {
+        if (Math.hypot(player.x - b.x, player.z - b.z) > 104) continue
+        for (let j = 0; j < 12; j++) {
+          const a = (TAU * j) / 12
+          for (let i = 0; i < 30; i++) {
+            let u = (t * 0.7 + i / 30) % 1
+            pool.water.push(
+              b.x + Math.sin(a) * (1 + u * 4),
+              2.71 + u * 7 - u * u * 9,
+              b.z + Math.cos(a) * (1 + u * 4),
+              null,
+              0.078,
+              0.115,
+              0.078,
+              0x91d5ea
+            )
+          }
+        }
+      }
+    this.streams = this.streams.filter(st => {
+      st.ttl -= dt
+      st.next -= dt
+      if (st.next <= 0) {
+        this.burst(st.p, 'water', 4, 10.48)
+        let k = this.parts.length
+        for (let i = k - 4; i < k && i >= 0; i++) {
+          let f = this.parts[i]
+          f.v.x *= 0.35
+          f.v.z *= 0.35
+          f.v.y = 9 + rand() * 5
+        }
+        st.next = 0.015
+      }
+      for (let j = 0; j < 22; j++) {
+        let u = j / 22
+        pool.water.push(
+          st.p.x + Math.sin(t * 7 + u * 4) * u * 0.27,
+          st.p.y + u * 4,
+          st.p.z,
+          null,
+          0.094 + u * 0.14,
+          0.16,
+          0.091 + u * 0.13,
+          0x94dafe
+        )
+      }
+      return st.ttl > 0
+    })
+    this.parts = this.parts.filter(f => {
+      const { p, v, type, q } = f
+      f.t += dt
+      if (f.t >= f.life) return false
+      v.y -= f.g * dt
+      v.multiplyScalar(Math.exp(-dt * f.drag))
+      p.addScaledVector(v, dt)
+      if (p.y < f.ground) {
+        if (type === 'water' || type === 'sparks') return false
+        p.y = f.ground
+        v.y = Math.abs(v.y) * 0.31
+        v.x *= 0.78
+        v.z *= 0.78
+        if (type === 'fleck') q.copy(upYaw(q.x * 4))
+      }
+      const k = f.t / f.life
+      if (type === 'smoke') {
+        q.copy(cam.quaternion)
+        const s = f.sx * (k * 0.73 + 0.22)
+        pool.smoke.push(p.x, p.y, p.z, q, s * (1 - k ** 4), s * (1 - k ** 4), 1, f.c)
+      } else {
+        if (type === 'sparks') q.setFromUnitVectors(new V(0, 0, 1), v.clone().normalize())
+        else if (type !== 'water' && p.y > f.ground + 0.02) q.multiply(quat(dt * 5, dt * 4, dt * 2))
+        pool[type].push(p.x, p.y, p.z, q, f.sx, f.sy, f.sz, f.c)
+      }
+      return true
+    })
+    this.items = this.items.filter(it => {
+      let p = it.body.translation()
+      if ((it.life -= dt) < 0 || Math.hypot(p.x - player.x, p.z - player.z) > 115 || p.y < -9) {
+        this.removeItem(it)
+        return false
+      }
+      if (it.mesh) {
+        it.mesh.position.copy(p)
+        it.mesh.quaternion.copy(it.body.rotation())
+        return true
+      }
+      pool[it.type].push(p.x, p.y, p.z, it.body.rotation(), ...it.scale, it.c)
+      return true
+    })
+    this.tracks = this.tracks
+      .filter(({ p }) => Math.abs(p.x - player.x) + Math.abs(p.z - player.z) < 200)
+      .slice(-735)
+    this.tracks = this.tracks.filter(it => {
+      const p = it.p
+      pool.tracks.push(p.x, p.y + 0.018, p.z, it.q, 0.246, it.len + 0.15, 1, 0x15151a)
+      return (it.life -= dt) > 0
+    })
+    this.impressions = this.impressions.filter(it => {
+      it.life -= dt
+      if (it.life <= 0 || Math.hypot(it.x - player.x, it.z - player.z) > 124) return false
+      const f = Math.min(1, it.life * 0.71)
+      pool.impression.push(it.x, 0.162, it.z, it.q, 1.98 * f, 2.64 * f, 1)
+      return true
+    })
+    this.stains = this.stains.filter(it => {
+      const p = it.p
+      pool.tracks.push(p.x, 0.132, p.z, it.q, it.s, it.s * 0.75, 1, it.c)
+      return (it.life -= dt) > 0
+    })
+    for (let p of Object.values(pool)) p.flush()
+  }
+}
+const PI = Math.PI

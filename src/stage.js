@@ -1,0 +1,245 @@
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
+import { T, half, canvas } from './kit.js'
+import { pass, vec4, uv, float, texture, reflector, screenUV, positionWorld } from 'three/tsl'
+import { ao } from 'three/addons/tsl/display/GTAONode.js'
+import { bloom } from 'three/addons/tsl/display/BloomNode.js'
+import { heavens, graphics, evening } from './surfaces.js'
+import { V, clamp, damp, angle, R } from './sim.js'
+export class Stage {
+  async init() {
+    const gl = new URLSearchParams(location.search).has('gl')
+    this.renderer = new T.WebGPURenderer({
+      antialias: true,
+      forceWebGL: gl,
+      powerPreference: 'high-performance',
+      alpha: false,
+    })
+    const renderer = this.renderer
+    await renderer.init()
+    renderer.toneMapping = T.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.12
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = T.PCFSoftShadowMap
+    document.querySelector('#display').append(renderer.domElement)
+    const scene = (this.scene = new T.Scene())
+    scene.userData.gl = !renderer.backend.isWebGPUBackend
+    const camera = (this.camera = new T.PerspectiveCamera(54, 1, 0.08, 1280))
+    const { sky, env } = (this.day = heavens())
+    scene.background = sky
+    // Keep the environment texture identity stable. A new node would invalidate
+    // every PBR shader when switching between daylight and dusk on WebGL2.
+    scene.environment = canvas(2048, 1024, (ctx, w, h) => ctx.drawImage(env.image, 0, 0, w, h))
+    scene.environment.mapping = T.EquirectangularReflectionMapping
+    scene.environmentIntensity = 0.78
+    scene.backgroundIntensity = 0.96
+    scene.fog = new T.FogExp2(0xdce9f2, 0.00295)
+    this.art = graphics()
+    const road = this.art.road
+    const wet = new T.MeshStandardNodeMaterial()
+    for (let k of [
+      'map',
+      'normalMap',
+      'normalScale',
+      'roughnessMap',
+      'roughness',
+      'metalness',
+      'vertexColors',
+    ])
+      wet[k] = road[k]
+    const mirror = reflector({ resolutionScale: 0.38, bounces: false })
+    mirror.target.rotation.x = -half
+    scene.add(mirror.target)
+    // Rough parts of the aggregate scatter the image. Smooth wet patches
+    // reflect the actual car, buildings, signals and police lights.
+    const noise = texture(road.normalMap).rg.sub(0.5)
+    const rough = texture(road.roughnessMap).g
+    mirror.uvNode = screenUV.flipX().add(noise.mul(rough.mul(0.45).add(0.032)))
+    wet.emissiveNode = mirror.rgb
+      .mul(rough.oneMinus().pow(2.4).mul(0.46).add(0.012))
+      .mul(positionWorld.y.abs().lessThan(0.05).select(1, 0))
+    this.art.wet = wet
+    this.sun = new T.DirectionalLight(0xffdeb1, 3.96)
+    const sun = this.sun
+    sun.castShadow = true
+    sun.shadow.mapSize.set(2048, 2048)
+    const sc = sun.shadow.camera
+    Object.assign(sc, { near: 0.5, far: 330, left: -54, right: 54, bottom: -54, top: 54 })
+    sc.updateProjectionMatrix()
+    sun.shadow.normalBias = 0.026
+    sun.shadow.bias = -0.0002
+    sun.shadow.radius = 2
+    this.hemi = new T.HemisphereLight(0xc8e3ff, 0xd4aba1, 0.8)
+    this.headlamp = new T.SpotLight(0xffeed3, 0, 38, 0.51, 0.69, 1.48)
+    scene.add(sun, sun.target, this.hemi, this.headlamp, this.headlamp.target)
+    this.lampposts = []
+    this.dusk = false
+    this.bounce = new T.DirectionalLight(0xffeed9, 0.48)
+    this.bounce.position.set(1, 1, 1)
+    scene.add(this.bounce)
+    const post = (this.post = new T.PostProcessing(renderer))
+    const scenePass = pass(scene, camera, { samples: 0 })
+    const frame = scenePass.getTextureNode('output')
+    const glow = bloom(frame, 0.175, 0.42, 1.18)
+    const vignette = float(1.05).sub(uv().sub(0.5).length().pow(2).mul(0.46))
+    this.basicPost = frame.add(glow).mul(vec4(vignette, vignette, vignette, 1))
+    const occlusion = ao(scenePass.getTextureNode('depth'), null, camera)
+    occlusion.resolutionScale = 0.57
+    occlusion.radius.value = 0.83
+    occlusion.samples.value = 10
+    occlusion.thickness.value = 1.44
+    const factor = occlusion.getTextureNode().r.mul(0.63).add(0.37)
+    this.richPost = fxaa(this.basicPost.mul(vec4(factor, factor, factor, 1)))
+    post.outputNode = this.richPost
+    this.quality = 2
+    this.scale = 1
+    this.resize()
+    window.addEventListener('resize', () => this.resize())
+    this.yaw = 0
+    this.orbit = 0
+    this.pitch = 0
+    this.mode = 0
+    this.shake = 0
+    this.fov = 54
+    this.orbitTimer = 0
+    this.aim = new V()
+    this.desired = new V()
+  }
+  lighting(dusk) {
+    if (this.dusk === dusk) return
+    this.dusk = dusk
+    if (dusk && !this.evening) this.evening = evening()
+    const { scene, art, sun, hemi, bounce } = this
+    const { sky, env } = dusk ? this.evening : this.day
+    scene.background = sky
+    const panorama = scene.environment.image
+    panorama.getContext('2d').drawImage(env.image, 0, 0, panorama.width, panorama.height)
+    scene.environment.needsUpdate = true
+    scene.environment.needsPMREMUpdate = true
+    scene.environmentIntensity = dusk ? 0.58 : 0.78
+    scene.backgroundIntensity = dusk ? 1.24 : 0.96
+    scene.fog.color.setHex(dusk ? 0x826994 : 0xdce9f2)
+    scene.fog.density = dusk ? 0.00335 : 0.00295
+    sun.color.setHex(dusk ? 0xff8440 : 0xffdeb1)
+    sun.intensity = dusk ? 1.25 : 3.96
+    hemi.color.setHex(dusk ? 0x798def : 0xc8e3ff)
+    hemi.groundColor.setHex(dusk ? 0xbb6088 : 0xd4aba1)
+    hemi.intensity = dusk ? 0.76 : 0.8
+    bounce.color.setHex(dusk ? 0x92acff : 0xffeed9)
+    bounce.intensity = dusk ? 0.35 : 0.48
+    this.headlamp.intensity = dusk ? 138 : 0
+    art.signs.emissiveIntensity = dusk ? 1.02 : 0.31
+    art.shop.emissiveIntensity = dusk ? 1.44 : 0.32
+    for (const mat of art.facades) mat.emissiveIntensity = dusk ? 0.78 : 0
+  }
+  resize() {
+    const max = this.quality === 0 ? 1080 : this.quality === 1 ? 1620 : 2280
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, 1.65, max / Math.max(innerWidth, innerHeight)) * this.scale
+    )
+    this.renderer.setSize(innerWidth, innerHeight)
+    this.camera.aspect = innerWidth / innerHeight
+    this.camera.updateProjectionMatrix()
+  }
+  follow(c, dt, rear = false, snap = false) {
+    const vel = Math.hypot(c.vel.x, c.vel.z),
+      cam = this.camera
+    const forward = c.yaw
+    let yaw = forward
+    if (vel > 4 && c.speed > 0)
+      yaw += clamp(angle(Math.atan2(-c.vel.x, -c.vel.z) - forward), -0.95, 0.95) * 0.32
+    if (c.up.y < 0.34) yaw = this.yaw
+    if (snap) this.yaw = yaw
+    this.yaw += angle(yaw - this.yaw) * (1 - Math.exp(-dt * 7.7))
+    this.orbitTimer -= dt
+    if (this.orbitTimer < 0) {
+      this.orbit = damp(this.orbit, 0, 4.2, dt)
+      this.pitch = damp(this.pitch, 0, 4.2, dt)
+    }
+    let a = this.yaw + this.orbit + (rear ? Math.PI : 0)
+    let d = [7.15, 9.3, 1.16, 6.65][this.mode] + Math.min(vel * 0.011, 0.62)
+    let height = [2.57, 4.63, 1.4, 1.51][this.mode] + (c.s.h - 1.39)
+    if (cam.aspect < 1.28) d += Math.min(5, (1.28 - cam.aspect) * 4.7)
+    const hood = this.mode === 2 && !rear
+    if (hood) {
+      a = c.yaw
+      d = -0.84
+    }
+    if (rear && this.mode === 2) {
+      height = 2.4
+      d = 6.2
+    }
+    let y = Math.max(c.pos.y - c.s.com, -3.9)
+    const speedFov = Math.min(vel * 0.198, 12),
+      fov = [54, 58, 68, 61][this.mode] + speedFov
+    this.fov = snap ? fov : damp(this.fov, fov, 3, dt)
+    if (Math.abs(cam.fov - this.fov) > 0.02) {
+      cam.fov = this.fov
+      cam.updateProjectionMatrix()
+    }
+    this.aim.set(c.pos.x, y + 1.12, c.pos.z)
+    const h = height + this.pitch * d
+    this.desired.set(c.pos.x + Math.sin(a) * d, y + Math.max(0.43, h), c.pos.z + Math.cos(a) * d)
+    if (hood) this.desired.copy(new V(0, c.s.h - 0.013 - c.s.com, -0.78).applyQuaternion(c.rot).add(c.pos))
+    // Keep the chase camera in front of walls, tunnel roofs and garage pillars.
+    let clipped = false
+    if (!hood) {
+      let rayDir = this.desired.clone().sub(this.aim),
+        len = rayDir.length()
+      const hit = c.sim.world.castRay(
+        new R.Ray(this.aim, rayDir.normalize()),
+        len,
+        true,
+        R.QueryFilterFlags.ONLY_FIXED,
+        undefined,
+        undefined,
+        c.body
+      )
+      if (hit && hit.timeOfImpact < len) {
+        this.desired.copy(this.aim).addScaledVector(rayDir, Math.max(0.15, hit.timeOfImpact - 0.23))
+        clipped = true
+      }
+    }
+    const py = cam.position.y
+    cam.position.copy(this.desired)
+    if (!snap && !clipped && !hood) cam.position.y = damp(py, this.desired.y, 12, dt)
+    this.shake = damp(this.shake, 0, 5.6, dt)
+    cam.position.x += this.shake * (Math.random() - 0.5)
+    cam.position.y += this.shake * (Math.random() - 0.5)
+    if (clipped) cam.lookAt(this.aim)
+    else
+      cam.rotation.set(
+        -(hood ? 0.064 : [0.12, 0.231, 0, 0.052][this.mode] + this.pitch * 0.89) -
+          this.shake * (Math.random() - 0.5) * 0.11,
+        a,
+        0,
+        'YXZ'
+      )
+    const sun = this.sun,
+      x = Math.floor(c.pos.x / 2) * 2,
+      z = Math.floor(c.pos.z / 2) * 2
+    sun.target.position.set(x, 0, z)
+    if (this.dusk) {
+      sun.position.set(x + 21, 45, z - 124)
+      const { position, target } = this.headlamp
+      position
+        .set(0, 0.74 - c.s.com, -c.s.l * 0.53)
+        .applyQuaternion(c.rot)
+        .add(c.pos)
+      target.position
+        .set(0, -0.8 - c.s.com, -13)
+        .applyQuaternion(c.rot)
+        .add(c.pos)
+    } else sun.position.set(x - 22, 109, z + 93)
+  }
+  draw() {
+    const high = this.quality === 2
+    if (this.road) this.road.material = high ? this.art.wet : this.art.road
+    const output = high ? this.richPost : this.basicPost
+    if (output !== this.post.outputNode) {
+      this.post.outputNode = output
+      this.post.needsUpdate = true
+    }
+    if (this.quality > 0) this.post.render()
+    else this.renderer.render(this.scene, this.camera)
+  }
+}
