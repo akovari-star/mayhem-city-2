@@ -13,13 +13,13 @@ try {
   })
   // A returning player can still have the former camera preference enabled.
   await page.addInitScript(() => {
-    localStorage.setItem('mayhem-city.preferences.v1', JSON.stringify({ cinematic: true, music: false }))
+    localStorage.setItem('mayhem-city-2.preferences.v1', JSON.stringify({ cinematic: true, music: false }))
   })
   await page.goto('http://127.0.0.1:5184/' + (process.env.QUERY || ''))
   await page.waitForFunction(() => window.stats?.t > 9, null, { timeout: 75000 })
   assert.deepEqual(
     await page.evaluate(() => {
-      const saved = JSON.parse(localStorage.getItem('mayhem-city.preferences.v1'))
+      const saved = JSON.parse(localStorage.getItem('mayhem-city-2.preferences.v1'))
       return [saved.music, 'cinematic' in saved, 'cinematic' in game.settings]
     }),
     [false, false, false]

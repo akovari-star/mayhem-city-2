@@ -478,6 +478,7 @@ class Game {
   charge(amount, title, joke, event = null, severity = amount) {
     if (this.settings.baby) return
     const now = this.sim.time
+    if (!event && amount > 0) this.ledger.direct(amount)
     this.damage = this.ledger.bill
     // During a mission the police are busy elsewhere: bill, but no heat.
     if (this.mission?.active) {

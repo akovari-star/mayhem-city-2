@@ -91,6 +91,7 @@ export class Mission {
     this.result = null
     g.replay?.clear()
     this.el.hidden = false
+    document.body.classList.add('in-mission')
     g.hud.event(this.def.title, 'Start one chain reaction. Only your first hit counts.', 0, 3.2)
   }
   get active() {
@@ -186,6 +187,7 @@ export class Mission {
     }
     this.state = 'done'
     this.el.hidden = true
+    document.body.classList.remove('in-mission')
     g.replay?.flag('end', this.lastT || g.sim.time)
     g.menu.open(7)
   }
@@ -197,6 +199,7 @@ export class Mission {
     const g = this.game
     this.state = 'idle'
     this.el.hidden = true
+    document.body.classList.remove('in-mission')
     g.mission = null
     g.ledger.reset()
     g.damage = 0

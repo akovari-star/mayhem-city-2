@@ -277,7 +277,7 @@ try {
   assert.deepEqual(errors, [])
   // Start without a saved preference and use the direct link. Drive with
   // actual keyboard events through the first star.
-  await page.evaluate(() => localStorage.removeItem('mayhem-city.preferences.v1'))
+  await page.evaluate(() => localStorage.removeItem('mayhem-city-2.preferences.v1'))
   await page.goto('about:blank')
   await page.setViewportSize({ width: 1366, height: 820 })
   await page.goto('http://127.0.0.1:5184/#baba')

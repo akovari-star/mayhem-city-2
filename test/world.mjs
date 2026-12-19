@@ -243,7 +243,7 @@ try {
       g.crowd.resetReactions()
       for (const item of g.props.active) if (item.broken) g.props.drop(item)
       const it = g.city.props
-        .filter(o => o.type === type && !o.broken)
+        .filter(o => o.type === type && !o.broken && !o.market)
         .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0]
       const { x, z, yaw } = it
       const events = []

@@ -28,7 +28,7 @@ page.on('console', m => m.type() === 'error' && errors.push(m.text().slice(0, 16
 await page.addInitScript(() => {
   sessionStorage.loads = +(sessionStorage.loads || 0) + 1
 })
-const url = prod ? pathToFileURL(resolve('MAYHEM CITY.html')).href + '?bench' : 'http://127.0.0.1:' + port + '/?bench'
+const url = prod ? pathToFileURL(resolve('MAYHEM CITY 2.html')).href + '?bench' : 'http://127.0.0.1:' + port + '/?bench'
 await page.goto(url)
 await page.waitForFunction(() => window.stats?.t > 5, null, { timeout: 90000 })
 const state = () =>

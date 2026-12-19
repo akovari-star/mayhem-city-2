@@ -74,6 +74,7 @@ export class Ledger {
     this.events = []
     this.base = 0
     this.bill = 0
+    this.other = 0
     this.score = 0
     this.police = 0
     this.byCategory = Object.fromEntries(categories.map(k => [k, 0]))
@@ -182,6 +183,13 @@ export class Ledger {
   }
   // Combo: a new valid event within four seconds keeps the chain alive. A new
   // object type or an indirect consequence raises the multiplier.
+  // A charge that names no object, such as a scripted fine: billed once,
+  // scores nothing and belongs to no chain.
+  direct(amount) {
+    const n = Math.max(0, Math.round(amount))
+    this.bill += n
+    this.other += n
+  }
   bump(event, t) {
     const c = this.combo
     if (t > c.until) {

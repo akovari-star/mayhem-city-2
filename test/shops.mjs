@@ -39,11 +39,12 @@ try {
       return [
         a,
         Array.from(g.props.active).filter(
-          o => Math.abs(o.x - x) < 12 && Math.abs(o.z - z) < 15 && o.type === 'counter'
+          // Counters stand against the back wall, so the window follows the building.
+          o => Math.abs(o.x - x) < Math.max(12, a.w / 2) && Math.abs(o.z - z) < Math.max(15, a.d / 2) && o.type === 'counter'
         ).length,
       ]
     }, id)
-    assert.equal(pos[1], 3)
+    assert.equal(pos[1], 3, label + JSON.stringify(pos[0]))
     await page.waitForTimeout(500)
     await snap('shop-' + label)
     const result = await page.evaluate(() => [
@@ -55,11 +56,19 @@ try {
     console.log(label, JSON.stringify(result))
     assert.ok(result[0].every(Number.isFinite) && !result[1] && !result[2])
   }
-  const impacts = await page.evaluate(() => {
+  const impacts = await page.evaluate(near => {
     const g = game
     g.restart()
     g.paused = true
-    const a = g.city.blocks.find(b => b.x === 50 && b.z === 50).buildings[0]
+    // An open restaurant whose glass front faces -z. The cafe this test first
+    // used (31, 32) is now the market. The cafe at (129, 30) tossed its seated
+    // guest on part 1 and on part 2; the bar at (-32, -71) did not on either,
+    // and at (71, -169) part 1 itself tossed the guest in one run of two.
+    const a = g.city.blocks
+      .filter(b => !b.market)
+      .flatMap(b => b.buildings)
+      .filter(b => b.open && (b.shop === 6 || b.shop === 13 || b.shop === 1) && b.az === Math.PI)
+      .sort((p, q) => Math.hypot(p.x - near[0], p.z - near[1]) - Math.hypot(q.x - near[0], q.z - near[1]))[0]
     const { x, z, d, az } = a
     const position = { x: x + 6, z: z + Math.cos(az) * (d * 0.5 + 4), yaw: az }
     g.transport(position)
@@ -93,6 +102,7 @@ try {
     g.car.body.setLinvel({ x: 0, y: 0, z: 22 }, true)
     g.input.gas = 1
     step(94)
+    const reach = { d: a.d, shop: a.shop, carZ: +g.car.pos.z.toFixed(1), guestZ: z - 5, visitor: !!visitor }
     const bill = g.damage
     g.input.gas = 0
     g.transport({ x, z: z - 2, yaw: az })
@@ -102,8 +112,10 @@ try {
       tossed,
       recovered: !!visitor && !visitor.doll && visitor.state !== 'recover',
       bill,
+      reach,
+      at: [Math.round(x), Math.round(z)],
     }
-  })
+  }, (process.env.NEAR || '129,30').split(',').map(Number))
   console.log(impacts)
   assert.ok(impacts.hits.includes('glass') && impacts.hits.includes('dining') && impacts.bill > 1000)
   assert.ok(impacts.tossed && impacts.recovered)

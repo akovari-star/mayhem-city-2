@@ -1651,3 +1651,16 @@ canvas.dashcam {
   max-height: 30vh;
   overflow: auto;
 }
+/* The mission strip owns the top centre; banners move below it. */
+.in-mission #event,
+.in-mission #report,
+.in-mission #callout {
+  top: calc(var(--margin) + 4px + 104px * var(--s));
+}
+/* Six tabs do not fit one row on the narrowest phones: wrap, same order. */
+@media (max-width: 420px) {
+  #overlay nav {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+}
