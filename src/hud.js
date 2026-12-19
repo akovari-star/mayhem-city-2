@@ -54,7 +54,7 @@ function wordmark() {
   g.translate(23, 7)
   g.transform(1, -0.027, -0.178, 1, 0, 0)
   g.lineJoin = 'round'
-  const text = (s, y, size, color, stroke) => {
+  const text = (s, y, size, color, stroke, x = 0) => {
     g.font = size + 'px Anton'
     g.lineWidth = 7
     g.strokeStyle = '#12141b'
@@ -62,20 +62,22 @@ function wordmark() {
     g.save()
     g.scale(1.12, 1)
     if (stroke) {
-      g.strokeText(s, 0, y + 3)
-      g.strokeText(s, 0, y)
-    } else g.fillText(s, 0, y)
+      g.strokeText(s, x, y + 3)
+      g.strokeText(s, x, y)
+    } else g.fillText(s, x, y)
     g.restore()
   }
   for (let stroke of [true, false]) {
     text('MAYHEM', 53, 54, '#fff', stroke)
     text('CITY', 96, 47, '#ffcb13', stroke)
+    // Part two: a white numeral after shortened speed stripes.
+    text('2', 101, 56, '#fff', stroke, 143)
   }
   for (let j = 0; j < 3; j++) {
     g.beginPath()
     g.moveTo(98, 62 + 13 * j)
-    g.lineTo(193 - j * 21, 62 + 13 * j)
-    g.lineTo(178 - j * 21, 72 + 13 * j)
+    g.lineTo(152 - j * 12, 62 + 13 * j)
+    g.lineTo(140 - j * 12, 72 + 13 * j)
     g.lineTo(98, 72 + 13 * j)
     g.closePath()
     g.fillStyle = '#ffcb13'
@@ -271,7 +273,7 @@ export class Hud {
       `
    <div id="vignette"></div>
    <div id="hud">
-    <section class="brand"><canvas id="wordmark" width="666" height="330" aria-label="MAYHEM CITY"></canvas><small data-i18n="${tagline}"></small></section>
+    <section class="brand"><canvas id="wordmark" width="666" height="330" aria-label="MAYHEM CITY 2"></canvas><small data-i18n="${tagline}"></small></section>
     <section class="status">
      <div id="starScore">${icon('star')}<div><small data-i18n="Baby mode"></small><strong id="starTotal" aria-live="polite">0</strong></div></div>
      <div class="bill"><header data-i18n="CITY DAMAGE"></header><div id="value">£0</div><div id="combo" hidden><b></b><span></span><i><s></s></i></div><div id="stars">${icon('star').repeat(10)}</div><div id="progress" hidden><div></div></div><div id="bustedMeter" hidden><div></div></div></div>

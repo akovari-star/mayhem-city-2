@@ -239,12 +239,12 @@ export class Market {
     }
     stack(28.6, 51.4, 3)
     stack(39.6, 49.6, 2, 0.3)
-    stack(33.6, 41, 2, 0.15)
-    stack(35.2, 30.5, 2, -0.2)
+    stack(35.7, 41, 2, 0.15)
+    stack(37.1, 30.5, 2, -0.2)
     stack(32.2, 19.5, 3, 0.1)
     // The trolley and the cable drum wait on the level square at the top.
     keep(put('cart', 31.2, 55.6, 0))
-    keep(put('drum', 37.6, 56.2, 0))
+    keep(put('drum', 34.5, 58.4, 0))
     // Café tables and bins at the foot of the lane.
     keep(put('bin', 25.6, 10.6))
     keep(put('bin', 42.4, 10.6))

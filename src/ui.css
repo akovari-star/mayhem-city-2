@@ -1606,3 +1606,48 @@ canvas.cctv {
 canvas.dashcam {
   filter: saturate(1.25) contrast(1.06);
 }
+
+#boot u {
+  text-decoration: none;
+  display: inline-block;
+  background: var(--yellow);
+  color: var(--ink, #121212);
+  padding: 0 0.14em;
+  margin-left: 0.06em;
+}
+#devhud {
+  position: fixed;
+  left: 12px;
+  top: 42%;
+  z-index: 9;
+  margin: 0;
+  padding: 8px 10px;
+  background: #0b0e14d9;
+  color: #d8f7c9;
+  font: 12px/1.45 ui-monospace, Menlo, monospace;
+  border-left: 3px solid var(--yellow);
+  pointer-events: none;
+  white-space: pre;
+}
+#devhud[hidden] {
+  display: none;
+}
+#halt {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: #090e17f2;
+}
+#halt section {
+  max-width: 560px;
+  padding: 24px;
+}
+#halt pre {
+  white-space: pre-wrap;
+  font: 12px ui-monospace, Menlo, monospace;
+  opacity: 0.7;
+  max-height: 30vh;
+  overflow: auto;
+}

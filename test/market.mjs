@@ -37,9 +37,16 @@ const routes = {
     [0.35, 'WA'],
     [6, 'W'],
   ],
+  // Push the cable drum off the top of the lane, then brake.
   drum: [
+    [1.45, 'W'],
+    [4, 'S'],
+  ],
+  // Swing right into the crate stack beside the east stalls.
+  crates: [
     [0.45, 'W'],
-    [0.32, 'WD'],
+    [0.5, 'WD'],
+    [0.45, 'WA'],
     [6, 'W'],
   ],
   stalls: [
@@ -50,11 +57,18 @@ const routes = {
   ],
 }
 async function attempt(name, route) {
-  await page.evaluate(() => window.game.startMission())
+  // Start and script in one call, so the driver counts steps from the reset.
   await page.evaluate(route => {
     const g = window.game
+    g.startMission()
     const start = g.sim.time
+    window.__sample = null
     g.pilot = game => {
+      const step = Math.round((game.sim.time - game.sim.clock) / 0.01)
+      if (step === 200 && !window.__sample)
+        window.__sample = game.traffic.vehicles
+          .slice(0, 13)
+          .map(o => [o.id, +o.x.toFixed(3), +o.z.toFixed(3), +o.speed.toFixed(3)])
       const t = game.sim.time - start
       let acc = 0,
         keys = ''
@@ -68,11 +82,8 @@ async function attempt(name, route) {
       game.keys = { KeyW: keys.includes('W'), KeyA: keys.includes('A'), KeyD: keys.includes('D'), KeyS: keys.includes('S') }
     }
   }, route)
-  // Traffic sample shortly after the start, for the determinism check.
-  await page.waitForFunction(() => window.game.sim.time - window.game.sim.clock > 2, null, { timeout: 20000 })
-  const sample = await page.evaluate(() =>
-    window.game.traffic.vehicles.slice(0, 13).map(o => [o.id, +o.x.toFixed(2), +o.z.toFixed(2), +o.speed.toFixed(2)])
-  )
+  await page.waitForFunction(() => window.__sample, null, { timeout: 20000 })
+  const sample = await page.evaluate(() => window.__sample)
   await page.waitForFunction(() => window.game.mission.state === 'done', null, { timeout: 90000 })
   await page.evaluate(() => (window.game.pilot = null))
   await page.screenshot({ path: shotPath('market-' + name), type: 'jpeg', quality: 80 })
@@ -91,18 +102,20 @@ async function attempt(name, route) {
         .chain(r.first?.id ?? -1)
         .map(e => `${e.kind} ${e.subject.lid}(${e.subject.type}) <- ${e.trigger?.lid}(${e.trigger?.type}) £${e.billed}`),
       groups: r.groups.map(e => e.subject.type),
-      replay: g.replay ? g.replay.frames : null,
     }
   })
   return { name, sample, ...result }
 }
 const results = []
+const repeat = +(process.env.REPEAT || 1)
 for (const [name, route] of Object.entries(routes)) {
   if (only && !only.split(',').includes(name)) continue
-  const r = await attempt(name, route)
-  results.push(r)
-  console.log(`${name}: ${r.reason}, first ${r.first}, ${r.count} groups [${r.groups.join(', ')}], medal ${r.medal}, £${r.bill}, ${r.score} pts`)
-  for (const line of r.chain) console.log('   ' + line)
+  for (let k = 0; k < repeat; k++) {
+    const r = await attempt(name, route)
+    results.push(r)
+    console.log(`${name}#${k + 1}: ${r.reason}, first ${r.first}, ${r.count} groups [${r.groups.join(', ')}], medal ${r.medal}, £${r.bill}, ${r.score} pts`)
+    if (process.env.VERBOSE) for (const line of r.chain) console.log('   ' + line)
+  }
 }
 // Retry with the same route must give the same traffic sample.
 if (!only) {

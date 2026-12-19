@@ -43,6 +43,11 @@ export const verbs = {
   crash: 'crashed into by',
   swerve: 'swerved to avoid',
 }
+// A trolley or a drum that is knocked loose rolls away rather than falls.
+export function verbOf(e) {
+  if (e.kind === 'break' && (e.subject.type === 'cart' || e.subject.type === 'drum')) return 'sent rolling by'
+  return verbs[e.kind] || 'hit by'
+}
 export function labelOf(d) {
   if (!d) return '—'
   if (d.kind === 'traffic') return vehicleLabels[d.type] || d.type
@@ -52,8 +57,8 @@ export function labelOf(d) {
 }
 const remarks = {
   gold: [
-    'The market has been rearranged in a single, elegant sentence.',
-    'Eight objects, one cause. The loss adjuster has asked for a chair.',
+    'Gold for a market reorganised in a single, elegant sentence.',
+    'One cause, a whole market. The loss adjuster has asked for a chair.',
   ],
   silver: ['A fine chain. The trolley would like a word with its lawyer.', 'Five links. The council calls it footfall.'],
   bronze: ['Three in a row. The fruit sellers have seen worse. Last Tuesday.', 'A modest cascade. Gravity did most of it.'],
@@ -227,7 +232,7 @@ export function resultPanel(g, button, row, icon) {
   const list = r.groups
     .map(
       (e, i) =>
-        `<li><b>${i + 1}.</b> <span>${t(labelOf(e.subject))}</span> <small>${t(verbs[e.kind] || 'hit by')} ${t(
+        `<li><b>${i + 1}.</b> <span>${t(labelOf(e.subject))}</span> <small>${t(verbOf(e))} ${t(
           e.trigger?.kind === 'player' ? g.car.s.name : labelOf(e.trigger)
         )}</small></li>`
     )

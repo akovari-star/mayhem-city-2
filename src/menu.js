@@ -235,7 +235,7 @@ export class Menu {
     if (i === 0) {
       const zone = district(c.pos.x, c.pos.z)
       if (baby) {
-        el.innerHTML = `<div class="split"><div><div class="eyebrow">MAYHEM CITY &nbsp; / &nbsp; ${t('Baby mode')}</div>
+        el.innerHTML = `<div class="split"><div><div class="eyebrow">MAYHEM CITY 2 &nbsp; / &nbsp; ${t('Baby mode')}</div>
         <h1 class="hunt">${t('Star hunt')}</h1><p>${t('Drive through the golden stars!')}</p>
         <div class="actions">${button(icon('play') + ' ' + t('Resume'), 'resume', true)}${button('Recover', 'recover')}${button('Repair', 'repair')}</div>
         </div><div><h2 class="star-title">${icon('star')} ${t('Stars collected')} &nbsp; ${number(g.trail.total)}</h2>
@@ -243,7 +243,7 @@ export class Menu {
         <p>${t('You can turn off Baby mode in Settings.')}</p></div></div>`
         return
       }
-      el.innerHTML = `<div class="split"><div><div class="eyebrow">MAYHEM CITY &nbsp; / &nbsp; ${t(zone.name)}</div>
+      el.innerHTML = `<div class="split"><div><div class="eyebrow">MAYHEM CITY 2 &nbsp; / &nbsp; ${t(zone.name)}</div>
    <h1>${t('Tea break.')}</h1><p>${t(tagline)}</p>
    <div class="actions">${button(icon('play') + ' ' + t('Resume'), 'resume', true)}${g.mission?.active ? button('Retry mission', 'retry') : ''}${g.replay?.ready ? button('Watch replay', 'replay') : ''}${button('Recover', 'recover')}${button('Repair', 'repair')}</div>
    <button class="baby-button mission-button" data-tab="6">${icon('star')}<span><strong>${t('Domino')}</strong><small>${t('A chain reaction in the market. Bronze, silver or gold.')}</small></span>${icon('right')}</button>

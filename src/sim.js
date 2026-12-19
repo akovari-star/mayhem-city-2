@@ -171,6 +171,7 @@ export class Physics {
     // the car. Resolve the incoming hit before secondary and support forces.
     // Re-check the source after each contact to follow a chain through debris.
     hits.sort((a, b) => b.j - a.j)
+    this.events = hits.length
     while (hits.length) {
       let next = hits.findIndex(h => h.A?.cause || h.B?.cause)
       if (next < 0) next = hits.findIndex(h => h.A && h.B)

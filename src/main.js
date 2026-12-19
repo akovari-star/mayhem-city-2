@@ -23,6 +23,7 @@ import { Controls } from './controls.js'
 import { Mission } from './missions.js'
 import { Progress } from './save.js'
 import { Replay } from './replay.js'
+import { DevHud } from './devhud.js'
 // Objects that can be pushed without breaking. When one starts to move, the
 // ledger finds out what pushed it.
 const movable = new Set(['cart', 'drum', 'crate', 'bin', 'barrier', 'table', 'bench', 'paint', 'board'])
@@ -123,6 +124,9 @@ class Game {
     this.hud = new Hud(this.city)
     this.menu = new Menu(this)
     this.replay = new Replay(this)
+    this.dev = new DevHud(this)
+    this.faults = 0
+    this.watchDevice()
     this.keys = {}
     this.clearInputs()
     this.t = 0
@@ -174,7 +178,7 @@ class Game {
   applyLanguage() {
     setLanguage(this.settings.language, this.settings.baby)
     document.documentElement.lang = language
-    document.title = 'MAYHEM CITY — ' + t(this.settings.baby ? 'Baby mode' : tagline)
+    document.title = 'MAYHEM CITY 2 — ' + t(this.settings.baby ? 'Baby mode' : tagline)
     $('#boot span').textContent = t(
       this.settings.baby ? 'GETTING THE STARS READY' : 'LOWERING LOCAL PROPERTY VALUES'
     )
@@ -352,7 +356,7 @@ class Game {
         audio.horn?.(0.5)
       }
     }
-    const outages = new Set()
+    const outages = (this.outages = new Set())
     traffic.isSignalDown = (x, z, v) => outages.has([x, z, v].join())
     props.onBreak = (it, cost) => {
       if (it.type === 'signal') outages.add([it.cx, it.cz, it.vertical].join())
@@ -557,6 +561,7 @@ class Game {
       if (it.broken || it.loose || it.dented || it.body || it.moving || it.chain) props.restore(it)
     fx.clearDebris()
     this.puddles.length = 0
+    this.outages.clear()
     this.walls.clear()
     this.ledger.reset()
     this.damage = this.objects = this.wrecks = 0
@@ -567,6 +572,7 @@ class Game {
     this.controls.reset()
     this.slow.until = this.slow.ready = 0
     this.city.update(this.car.pos)
+    this.crowd.reset(this.car.pos)
     props.cool = -1
     props.update(this.car.pos, 0)
     this.hud.clearMessages()
@@ -867,10 +873,16 @@ class Game {
     if (this.settings.baby && this.input.hand)
       c.tick({ gas: 0, brake: 0, steer: this.input.steer, hand: false })
     else c.tick(this.input)
+    const t0 = performance.now()
     this.traffic.step(dt, c, this.tier, this.evaded || this.escape > 0, this.crowd.people)
     this.crowd.step(dt, c)
+    const t1 = performance.now()
     this.props.step(dt)
     this.sim.step()
+    this.dev.time('ai', t1 - t0)
+    this.dev.time('physics', performance.now() - t1)
+    this.dev.acc.steps++
+    this.dev.acc.events += this.sim.events || 0
     c.read()
     if (!this.settings.baby) this.ledger.scan(this.sim, this.sim.time)
     this.replay?.record()
@@ -942,12 +954,44 @@ class Game {
       }
     }
   }
+  // A device loss or a repeated error in the frame loop stops the game
+  // with a visible message instead of a silent freeze.
+  watchDevice() {
+    const renderer = this.stage.renderer
+    renderer.onDeviceLost = info => this.halt('The graphics device was lost', info?.message || info?.reason || '')
+    renderer.domElement.addEventListener('webglcontextlost', e => {
+      e.preventDefault()
+      this.halt('The graphics device was lost', 'WebGL context lost')
+    })
+  }
+  halt(title, detail) {
+    if (this.halted) return
+    this.halted = true
+    console.error(title, detail)
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<div id="halt"><section><h2>${t(title)}</h2><p>${t('Mission records are saved. Reload the page to carry on.')}</p><pre></pre><button class="action main" onclick="location.reload()">${t('Reload')}</button></section></div>`
+    )
+    document.querySelector('#halt pre').textContent = String(detail).slice(0, 400)
+  }
   animate(now) {
+    // Schedule the next frame first, so one bad frame cannot stop the loop.
+    if (!this.halted) requestAnimationFrame(this.animate)
+    try {
+      this.frame(now)
+      this.faults = 0
+    } catch (err) {
+      console.error(err)
+      if (++this.faults >= 3) this.halt('The game stopped after an error', err?.stack || err)
+    }
+  }
+  frame(now) {
+    this.dev.frame(now - this.prev)
     const h = clamp((now - this.prev) / 1000, 0.0001, 0.12)
     this.prev = now
+    this.dev.update(now)
     if (this.replay?.active) {
       this.replay.frame(h)
-      requestAnimationFrame(this.animate)
       return
     }
     if (!this.paused) {
@@ -1006,14 +1050,14 @@ class Game {
         pedestrians: crowd.people.length,
       }
     }
-    requestAnimationFrame(this.animate)
   }
 }
 const game = new Game()
 game
   .init()
   .then(() => {
-    if (import.meta.env.DEV) window.game = game
+    // Tests and the benchmark reach the game object; players never need it.
+    if (import.meta.env.DEV || new URLSearchParams(location.search).has('bench')) window.game = game
   })
   .catch(err => {
     console.error(err)
