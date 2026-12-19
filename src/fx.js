@@ -317,10 +317,10 @@ export class Effects {
         this.burst(p, 'smoke', c.damage > 78 ? 3 : 1, 1.72, c.damage > 76 ? 0x24232b : 0x51545b)
       }
       // A holed radiator vents white steam from the grille; more as it boils.
-      if (c.leak > 0.05 && (this.steam = (this.steam || 0) + c.leak * (1.4 - c.coolant)) >= 0.5) {
+      if (c.leak > 0.05 && (this.steam = (this.steam || 0) + 0.25 + c.leak * (1.4 - c.coolant)) >= 0.5) {
         this.steam = 0
-        const p = new V((Math.random() - 0.5) * c.s.w * 0.5, c.s.h * 0.55, -c.s.l * 0.47).applyQuaternion(c.rot).add(c.pos)
-        this.burst(p, 'smoke', 1, 1.2, 0xeef1f4)
+        const p = new V((Math.random() - 0.5) * c.s.w * 0.5, c.s.h * 0.62, -c.s.l * 0.44).applyQuaternion(c.rot).add(c.pos)
+        this.burst(p, 'smoke', 2, 1.3, 0xf2f4f7)
       }
       for (const w of c.wheels)
         if (w.ground && w.slip > 0.47 && c.kph > 11) this.burst(w.point, 'smoke', 1, 1.61, 0xd0cebf)

@@ -29,6 +29,12 @@ export class DevHud {
     if (!sorted.length) return NaN
     return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
   }
+  // The renderer resets its counters at the start of each frame, so they are
+  // copied right after drawing.
+  rendered(info) {
+    this.draws = info.drawCalls
+    this.tris = info.triangles
+  }
   update(now) {
     const g = this.game
     const show = !!g.settings.devHud
@@ -47,7 +53,6 @@ export class DevHud {
       steps = a.steps / frames
     this.acc = { physics: 0, ai: 0, steps: 0, events: 0, frames: 0 }
     const world = g.sim.world
-    const info = g.stage.renderer.info.render
     const heap = performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + ' MiB' : 'unavailable'
     const backend = g.stage.renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'
     const canvas = g.stage.renderer.domElement
@@ -61,7 +66,7 @@ export class DevHud {
       `contacts: pair count unavailable · force events ${(a.events / frames).toFixed(1)}/frame`,
       `traffic ${g.traffic.all.length} simulated · ${g.traffic.all.filter(o => o.body).length} with bodies`,
       `pedestrians ${g.crowd.people.length} · props awake ${g.props.active.size}`,
-      `draw calls ${info.drawCalls} · triangles ${(info.triangles / 1e6).toFixed(2)} M`,
+      `draw calls ${this.draws} · triangles ${(this.tris / 1e6).toFixed(2)} M`,
       `replay ${g.replay.frames.length} frames · ${g.replay.seconds.toFixed(1)} s · ${(g.replay.bytes / 1048576).toFixed(2)} MiB`,
       `GPU time unavailable · JS heap ${heap}`,
     ].join('\n')

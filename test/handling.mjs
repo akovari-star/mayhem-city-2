@@ -1,5 +1,5 @@
 // Handling acceptance checks on a flat, dry, repeatable test surface.
-import { R, Physics, Car, dt, specs, V } from '../src/sim.js'
+import { R, Physics, Car, dt, specs } from '../src/sim.js'
 import { Controls } from '../src/controls.js'
 import assert from 'node:assert/strict'
 await R.init()

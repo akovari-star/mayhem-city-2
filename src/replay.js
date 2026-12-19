@@ -3,7 +3,7 @@
 // loose debris, water jets and particle bursts. Opening the replay freezes the
 // live simulation. Playback only changes what is drawn: every overwritten
 // field is copied first and put back when the replay closes.
-import { V, Q, clamp, damp } from './sim.js'
+import { V, Q, clamp } from './sim.js'
 import { MARKET } from './market.js'
 import { vehicleLabels } from './missions.js'
 import { t, decimal } from './i18n.js'

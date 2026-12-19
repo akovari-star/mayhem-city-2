@@ -20,7 +20,7 @@ const settings = { language: 'hu', quality, adaptive: false, dusk: false, sound:
 async function open() {
   const context = await browser.newContext({ viewport, deviceScaleFactor: retina ? 2 : 1 })
   await context.addInitScript(s => {
-    for (const key of ['mayhem-city-2.preferences.v1', 'mayhem-city-2.preferences.v1'])
+    for (const key of ['mayhem-city.preferences.v1', 'mayhem-city-2.preferences.v1'])
       localStorage.setItem(key, JSON.stringify(s))
   }, settings)
   const page = await context.newPage()

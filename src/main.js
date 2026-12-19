@@ -358,7 +358,7 @@ class Game {
     }
     const outages = (this.outages = new Set())
     traffic.isSignalDown = (x, z, v) => outages.has([x, z, v].join())
-    props.onBreak = (it, cost) => {
+    props.onBreak = it => {
       if (it.type === 'signal') outages.add([it.cx, it.cz, it.vertical].join())
       if (it.type === 'hydrant') this.puddles.push({ x: it.x, z: it.z, r: 7, until: this.sim.time + 90 })
       // In Baby mode a seat can break, but its occupant leaves it safely.
@@ -1029,6 +1029,7 @@ class Game {
       this.hud.update(c, this, h)
       this.mission?.draw()
       stage.draw()
+      this.dev.rendered(stage.renderer.info.render)
       if (this.t === 3) $('#boot').classList.add('done')
       if (c.kph > 5 && now - (this.pointer || 0) > 2000) document.body.classList.add('idle')
       this.adapt(h)
