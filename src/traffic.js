@@ -4,6 +4,7 @@ import { V, R, random, clamp, angle, upYaw, mix, Y } from './sim.js'
 import { lane, roadWidth, ramps, curvePoint, causeway } from './map.js'
 import { FleetRenderer, fleet, small } from './fleet.js'
 import { unitsFor } from './wanted.js'
+import { vehicleValue } from './ledger.js'
 import {
   dx,
   dz,
@@ -48,7 +49,8 @@ const kinds = [
   'estate',
 ]
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
-const r = random(193)
+// Reseeded when a mission restarts, so every retry meets the same traffic.
+let r = random(193)
 const bucket = it => Math.floor(it.x / 52) + 64 * Math.floor(it.z / 52)
 const flyHeight = x => clamp(Math.min(x + 400, 300 - x) * 0.069, 0, 6.9)
 function make(type, dir, road, alongPos, outer = false, col) {
@@ -111,6 +113,33 @@ export class Traffic {
     this.serial = 0
     this.next = 0
     this.lightTime = 12
+    // Moving loose objects that drivers react to. Main refreshes the list.
+    this.obstacles = []
+    this.populate()
+    this.limit({ x: 2, z: 34 })
+  }
+  // Put every vehicle back where the city starts, with the same seed, so a
+  // retried mission meets identical traffic. The signal clock is reset by
+  // the caller through sim.clock.
+  reset(pos) {
+    for (const o of this.vehicles) this.deactivate(o)
+    r = random(193)
+    this.flow.reset()
+    this.vehicles = []
+    this.patrols = []
+    this.cells = new Map()
+    this.tick = 0
+    this.inSight = false
+    this.all = []
+    this.cops = []
+    this.serial = 0
+    this.next = 0
+    this.lastKnown = null
+    this.obstacles = []
+    this.populate()
+    this.limit(pos)
+  }
+  populate() {
     for (const [type, dir, road, u, outer, col, speed] of [
       ['taxi', 0, 0, 19, true, 0xffb400, 0],
       ['sedan', 2, 0, 16, false, 0x1b576f, 6],
@@ -167,7 +196,6 @@ export class Traffic {
         this.add(it, edge)
       }
     }
-    this.limit({ x: 2, z: 34 })
   }
   add(it, edge = roadFor(it)) {
     if (rider(it)) it.outer = true
@@ -175,6 +203,9 @@ export class Traffic {
     it.id = this.serial++
     this.flow.start(it)
     it.cop = false
+    it.lid = 'veh:' + it.id
+    it.value = vehicleValue[it.type] ?? 2400
+    it.label = it.type
     it.hit = (o, j, p, n) => this.impact(it, o, j, p, n)
     this.vehicles.push(it)
     if (it.type === 'police') this.patrols.push(it)
@@ -281,7 +312,7 @@ export class Traffic {
         it.struckAt = this.sim.time
         it.cause = true
         it.causeTime = this.sim.time
-        this.onWreckHit?.(dv)
+        this.onWreckHit?.(dv, it, o, p)
       }
       return
     }
@@ -321,7 +352,7 @@ export class Traffic {
       }
       this.onCrash?.(it, o, j, p)
       this.panic(it)
-    }
+    } else this.onCrash?.(it, o, j, p, true)
   }
   panic(it) {
     for (let o of this.all) if (!o.cop && !o.crash && dist(it, o) < 24) o.panic = 1 + r() * 1.9
@@ -513,7 +544,7 @@ export class Traffic {
         }
       } else {
         const offset = across(it.x - node.x, it.z - node.z, d)
-        yaw -= Math.atan((it.offset - offset) / Math.max(7, it.speed * 0.65))
+        yaw -= Math.atan((it.offset + (it.dodge || 0) - offset) / Math.max(7, it.speed * 0.65))
       }
     }
     const turn = h * (it.turn ? 1.8 : Math.min(1.33, 10 / Math.max(5, it.speed)))
@@ -634,6 +665,29 @@ export class Traffic {
         if (a > 0 && a < 39 && Math.abs(z * fx - x * fz) < 3.2) change()
       }
     }
+    // A trolley rolling into the road or a cable drum bouncing off a kerb:
+    // brake hard, and swerve if it is already too close to stop.
+    it.dodge = (it.dodge || 0) * Math.exp(-h * 0.8)
+    if (it.local && !it.cop && this.obstacles.length) {
+      for (const o of this.obstacles) {
+        if (Math.abs(o.y - it.y) > 2.2) continue
+        const x = o.x - it.x,
+          z = o.z - it.z
+        const range = x * fx + z * fz - len * 0.5
+        if (range < -0.6 || range > 34) continue
+        const side = z * fx - x * fz
+        const horizon = clamp(range / Math.max(2, it.speed), 0, 1.6)
+        const drift = (o.vz * fx - o.vx * fz) * horizon
+        const reach = w / 2 + o.r + 0.7
+        if (Math.min(Math.abs(side), Math.abs(side + drift)) > reach && side * (side + drift) > 0) continue
+        target = Math.min(target, Math.sqrt(Math.max(0, range - 1.4) * 9))
+        brake = 16
+        if (range < 5 + it.speed * 0.9 && it.speed > 2.5 && Math.abs(it.dodge) < 0.6) {
+          it.dodge = (side + drift > 0 ? -1 : 1) * 2.6
+          this.onSwerve?.(it, o.entity)
+        }
+      }
+    }
     if (it.panic > 0) {
       target *= 0.2
       brake = 11
@@ -681,7 +735,7 @@ export class Traffic {
   }
   step(h, p, tier, searching = false, people) {
     this.tick++
-    this.lightTime = this.sim.time + 12
+    this.lightTime = this.sim.lights()
     if (!this.sim.baby) this.wanted(h, p, tier, searching)
     const update = this.tick % 5 === 1,
       far = this.tick % 10 === 1

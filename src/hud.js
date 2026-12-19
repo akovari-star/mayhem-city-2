@@ -274,7 +274,7 @@ export class Hud {
     <section class="brand"><canvas id="wordmark" width="666" height="330" aria-label="MAYHEM CITY"></canvas><small data-i18n="${tagline}"></small></section>
     <section class="status">
      <div id="starScore">${icon('star')}<div><small data-i18n="Baby mode"></small><strong id="starTotal" aria-live="polite">0</strong></div></div>
-     <div class="bill"><header data-i18n="CITY DAMAGE"></header><div id="value">£0</div><div id="stars">${icon('star').repeat(10)}</div><div id="progress" hidden><div></div></div><div id="bustedMeter" hidden><div></div></div></div>
+     <div class="bill"><header data-i18n="CITY DAMAGE"></header><div id="value">£0</div><div id="combo" hidden><b></b><span></span><i><s></s></i></div><div id="stars">${icon('star').repeat(10)}</div><div id="progress" hidden><div></div></div><div id="bustedMeter" hidden><div></div></div></div>
      <div class="tools"><button id="language" type="button"></button><button id="audio" aria-label="Toggle sound" title="Sound (B)">${icon('sound')}</button><button id="pause" aria-label="Pause game" title="Pause (Esc)">${icon('pause')}</button></div>
     </section>
     <section class="nav"><button aria-label="Open city map" id="mapOpen" title="City map (M)"><canvas id="radar" width="408" height="408"></canvas></button><div id="area">${icon('pin')}<span></span><strong id="remaining" hidden></strong></div></section>
@@ -614,6 +614,23 @@ export class Hud {
     if (this.lastValue !== damage) {
       $('#value').textContent = pounds(damage)
       this.lastValue = damage
+    }
+    // Score and combo sit under the bill. The bar shows the combo window.
+    const ledger = game.ledger
+    if (ledger) {
+      const left = ledger.comboLeft(game.sim.time)
+      const mult = left > 0 ? ledger.combo.mult : 1
+      const show = ledger.score > 0
+      if (show !== this.comboShown) $('#combo').hidden = !(this.comboShown = show)
+      if (mult !== this.lastMult || ledger.score !== this.lastScore || language !== this.comboLanguage) {
+        if (mult > (this.lastMult || 1)) $('#combo b').animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 260 })
+        this.lastMult = mult
+        this.lastScore = ledger.score
+        this.comboLanguage = language
+        $('#combo b').textContent = mult > 1 ? '×' + mult : ''
+        $('#combo span').textContent = number(ledger.score) + ' ' + t('pts')
+      }
+      $('#combo s').style.transform = 'scaleX(' + (mult > 1 ? left / 4 : 0) + ')'
     }
     const escaping = game.escape > 0 && tier > 0
     const status = arrest

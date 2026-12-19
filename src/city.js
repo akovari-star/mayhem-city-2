@@ -7,6 +7,7 @@ import { roadsX, roadsZ, roadWidth, bridge } from './map.js'
 import { signUV } from './surfaces.js'
 import { Terrain } from './terrain.js'
 import { Plants } from './plants.js'
+import { Market } from './market.js'
 const white = 0xffffff,
   ivory = 0xffedd4,
   grey = 0x9ca5ab,
@@ -129,6 +130,7 @@ export class City {
     this.walks.build(this.root, this.art.pave, false)
     this.signals()
     this.boardwalk()
+    this.market = new Market(this)
     this.near = []
   }
   translate() {
@@ -153,7 +155,8 @@ export class City {
     }
   }
   prop(block, type, x, z, yaw = 0, opt = {}) {
-    const pt = { type, x, z, yaw, q: upYaw(yaw), y: 0.11, block, ...opt }
+    // A stable identity, so events, replays and missions can refer to it.
+    const pt = { type, x, z, yaw, q: upYaw(yaw), y: 0.11, block, lid: 'prop:' + this.props.length, ...opt }
     block.props.push(pt)
     this.props.push(pt)
     return pt
@@ -161,6 +164,8 @@ export class City {
   block(x, z, { f, b }) {
     let r = random((x + 760) * 3943 + (z + 854) * 9143)
     const block = { x: x + 50, z: z + 50, props: [], buildings: [], detail: null, park: isPark(x, z) }
+    // The corner block on Crown Boulevard holds the market lane and square.
+    const market = (block.market = x === 0 && z === 0)
     this.blocks.push(block)
     const left = x + roadWidth(x, true) / 2,
       right = x + 100 - roadWidth(x + 100, true) / 2,
@@ -175,6 +180,8 @@ export class City {
       const axis = j === 0 ? left : j === 1 ? right : j === 2 ? top : bottom
       const along = vertical ? z : x
       const put = (type, t, d = 1, meta = {}, rot = yaw) => {
+        // Keep the lane mouth and the service ramp exit clear.
+        if (market && ((j === 2 && t > 19 && t < 49) || (j === 3 && t > 56 && t < 82))) return
         const s = j === 0 || j === 2 ? 1 : -1
         return prop(type, vertical ? axis + d * s : along + t, vertical ? along + t : axis + d * s, rot, meta)
       }
@@ -314,6 +321,7 @@ export class City {
       const rightSide = i % 2,
         lower = i >= 2
       if (lower && station) continue
+      if (market && i !== 1) continue
       const streetX = rightSide ? right : left,
         streetZ = lower ? bottom : top
       const dirX = rightSide ? 1 : -1,

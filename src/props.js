@@ -43,6 +43,45 @@ const spec = {
   display: [1.94, 1.35, 4.52, 1290, 4300],
   palm: [0.29, 6.75, 0.29, 230, 550],
   tree: [0.42, 3.93, 0.42, 285, 730],
+  crate: [0.62, 0.36, 0.42, 9, 60],
+  cart: [0.82, 0.95, 1.62, 46, 180],
+  drum: [1.04, 1.72, 1.72, 150, 420],
+}
+// Share of the value lost when a hit knocks the object loose. A trolley or a
+// cable drum that rolls away is dented, not destroyed.
+const breakShare = { cart: 0.35, drum: 0.2, barrier: 0.5, bench: 0.6, bin: 0.8 }
+// A firm knock below the break threshold dents these.
+const dentable = new Set(['signal', 'lamp', 'board', 'shelter', 'pump', 'display', 'scaffold', 'post', 'meter'])
+export const propLabels = {
+  bin: 'Litter bin',
+  post: 'Post box',
+  lamp: 'Street lamp',
+  signal: 'Traffic light',
+  bench: 'Bench',
+  hydrant: 'Fire hydrant',
+  meter: 'Parking meter',
+  speed: 'Speed sign',
+  shelter: 'Bus shelter',
+  table: 'Café table',
+  dining: 'Restaurant table',
+  counter: 'Shop counter',
+  fruit: 'Fruit stand',
+  stall: 'Market stall',
+  board: 'Advertising board',
+  barrier: 'Roadworks barrier',
+  paint: 'Paint drum',
+  pump: 'Fuel pump',
+  glass: 'Shop window',
+  shelf: 'Shop shelf',
+  fence: 'Site fence',
+  scaffold: 'Scaffolding',
+  bush: 'Hedge',
+  display: 'Showroom car',
+  palm: 'Palm tree',
+  tree: 'Street tree',
+  crate: 'Crate of oranges',
+  cart: 'Market trolley',
+  drum: 'Cable drum',
 }
 function propMesh(type, stage, count) {
   const b = new Batch(),
@@ -357,6 +396,49 @@ function propMesh(type, stage, count) {
     }
     case 'display':
       return showroomCar(stage)
+    case 'crate': {
+      b.box(0xb98552, 0, 0.03, 0, 0.62, 0.06, 0.42)
+      for (const a of [-1, 1]) {
+        for (let k = 0; k < 3; k++) {
+          b.box(0xc99a63, a * 0.3, 0.07 + k * 0.105, 0, 0.022, 0.075, 0.42)
+          b.box(0xc99a63, 0, 0.07 + k * 0.105, a * 0.2, 0.62, 0.075, 0.022)
+        }
+        b.box(0x8a5c34, a * 0.29, 0.18, a * 0.19, 0.04, 0.36, 0.04)
+        b.box(0x8a5c34, -a * 0.29, 0.18, a * 0.19, 0.04, 0.36, 0.04)
+      }
+      for (let j = 0; j < 4; j++)
+        for (let k = 0; k < 3; k++)
+          b.ball(j % 3 ? 0xff9613 : 0xf57d0a, -0.22 + j * 0.147, 0.33, -0.13 + k * 0.13, 0.074, 0.07, 0.074, undefined, 6)
+      s.plane(white, 0, 0.2, 0.213, 0.4, 0.13, 0, signUV(4))
+      break
+    }
+    case 'cart':
+      // A flatbed market trolley, deck at knee height, push bar at the back.
+      b.box(0x2f6f8f, 0, 0.42, 0, 0.8, 0.06, 1.5)
+      b.box(0x7c4f2c, 0, 0.46, 0, 0.74, 0.03, 1.42)
+      for (const a of [-1, 1]) {
+        b.box(0x2a2f36, a * 0.37, 0.33, 0, 0.04, 0.14, 1.4)
+        for (const c of [-1, 1]) {
+          b.tube(black, a * 0.3, 0.16, c * 0.55, 0.16, 0.08, quat(0, 0, half), 12)
+          b.tube(grey, a * 0.3, 0.16, c * 0.55, 0.06, 0.1, quat(0, 0, half), 8)
+          b.box(dark, a * 0.3, 0.28, c * 0.55, 0.05, 0.2, 0.06)
+        }
+        b.bar(dark, new V(a * 0.36, 0.45, 0.72), new V(a * 0.36, 0.95, 0.8), 0.022)
+      }
+      b.bar(dark, new V(-0.36, 0.95, 0.8), new V(0.36, 0.95, 0.8), 0.024)
+      b.box(0xffb20c, 0, 0.49, -0.74, 0.8, 0.08, 0.03)
+      break
+    case 'drum':
+      // A wooden cable drum, axle across the lane, loose end of black cable.
+      for (const a of [-1, 1]) {
+        b.tube(0xa8743f, a * 0.46, 0.86, 0, 0.86, 0.08, quat(0, 0, half), 22)
+        b.tube(0x6b4424, a * 0.505, 0.86, 0, 0.12, 0.02, quat(0, 0, half), 10)
+      }
+      b.tube(0x1b1d22, 0, 0.86, 0, 0.62, 0.86, quat(0, 0, half), 22)
+      b.tube(0xd9b071, 0, 0.86, 0, 0.3, 0.9, quat(0, 0, half), 12)
+      b.bar(0x1b1d22, new V(0.1, 1.46, 0.2), new V(0.25, 0.12, 0.9), 0.04)
+      s.plane(white, 0.52, 0.86, 0, 0.9, 0.5, quat(0, half, 0), signUV(17))
+      break
   }
   const pools = []
   for (let [batch, mat] of [
@@ -394,49 +476,157 @@ export class Props {
     )
     this.last = new V(1000, 0, 1000)
     this.cool = 0
+    // Identity, value and label for the ledger, fixed when the city is built.
+    // A replay sets this.view: { t, at: Map(index -> { p, q }) }.
+    this.view = null
+    city.props.forEach((it, index) => (it.index = index))
+    for (const it of city.props) {
+      it.kind = 'prop'
+      it.value = spec[it.type][4]
+      it.label = propLabels[it.type]
+      it.home = { x: it.x, y: it.y, z: it.z, q: it.q.clone(), tilted: !!it.tilted }
+    }
+  }
+  // Put an object back as it was when the city was built.
+  restore(it) {
+    this.drop(it)
+    const h = it.home
+    if (h) {
+      it.x = h.x
+      it.y = h.y
+      it.z = h.z
+      it.q = h.q.clone()
+    }
+    it.broken = it.dented = it.cause = it.moving = it.loose = false
+    it.tilted = !!it.home?.tilted
+    it.chain = it.dye = it.replay = null
+    it.expire = it.rustleUntil = 0
+    it.goneAt = undefined
+  }
+  // Wheels resist sideways motion, so a trolley follows its own heading.
+  step(h) {
+    for (const it of this.active) {
+      const b = it.body
+      if (!b || b.isSleeping()) continue
+      if (!it.loose && !it.broken) {
+        const p = b.translation(),
+          [, ph] = spec[it.type]
+        const up = new V(0, ph / 2, 0).applyQuaternion(it.q)
+        if (Math.hypot(p.x - it.x - up.x, p.y - it.y - up.y, p.z - it.z - up.z) > 0.03) it.loose = true
+      }
+      if (it.type !== 'cart') continue
+      const q = b.rotation(),
+        v = b.linvel()
+      if (new V(0, 1, 0).applyQuaternion(q).y < 0.7) continue
+      const side = new V(1, 0, 0).applyQuaternion(q)
+      const lateral = v.x * side.x + v.y * side.y + v.z * side.z
+      const k = Math.min(1, 7 * h) * spec.cart[3]
+      b.applyImpulse({ x: -side.x * lateral * k, y: -side.y * lateral * k, z: -side.z * lateral * k }, true)
+    }
   }
   activate(it) {
     const [w, h, d, mass] = spec[it.type]
+    const up = new V(0, h / 2, 0).applyQuaternion(it.q)
     const body = this.sim.world.createRigidBody(
       R.RigidBodyDesc.dynamic()
-        .setTranslation(it.x, it.y + h / 2, it.z)
+        .setTranslation(it.x + up.x, it.y + up.y, it.z + up.z)
         .setRotation(it.q)
         .setSleeping(true)
-        .setAngularDamping(0.67)
+        .setAngularDamping(it.type === 'drum' ? 0.05 : 0.67)
+        .setLinearDamping(it.type === 'cart' ? 0.07 : it.type === 'drum' ? 0.03 : 0)
+        .setCcdEnabled(it.type === 'cart' || it.type === 'drum')
     )
     it.body = body
     it.kind = 'prop'
     it.hit = (o, j, pt, n) => this.hit(it, o, j, pt, n)
-    this.sim.add(
-      R.ColliderDesc.cuboid(w * (it.span || 1) * 0.5, h * 0.5, d * 0.5)
-        .setMass(mass)
-        // Foliage catches the cartoon cast softly, but gives way to a car.
-        .setCollisionGroups(it.type === 'bush' ? 0x0001fffd : 0xffffffff)
-        .setFriction(0.65)
-        .setRestitution(0.16),
-      it,
-      body
-    )
+    if (it.type === 'cart') {
+      // Deck, frame and four castors. The castors barely resist rolling.
+      this.sim.add(
+        R.ColliderDesc.cuboid(0.4, 0.05, 0.75).setTranslation(0, -0.04, 0).setMass(38).setFriction(0.6),
+        it,
+        body
+      )
+      for (const a of [-1, 1])
+        for (const c of [-1, 1])
+          this.sim.add(
+            R.ColliderDesc.ball(0.16)
+              .setTranslation(a * 0.3, 0.16 - h / 2, c * 0.55)
+              .setMass(2)
+              .setFriction(0.012)
+              .setFrictionCombineRule(R.CoefficientCombineRule.Min)
+              .setRestitution(0.1),
+            it,
+            body
+          )
+    } else if (it.type === 'drum') {
+      this.sim.add(
+        R.ColliderDesc.cylinder(w / 2, h / 2)
+          .setRotation(quat(0, 0, half))
+          .setMass(mass)
+          .setFriction(0.8)
+          .setRestitution(0.12),
+        it,
+        body
+      )
+    } else
+      this.sim.add(
+        R.ColliderDesc.cuboid(w * (it.span || 1) * 0.5, h * 0.5, d * 0.5)
+          .setMass(mass)
+          // Foliage catches the cartoon cast softly, but gives way to a car.
+          .setCollisionGroups(it.type === 'bush' ? 0x0001fffd : 0xffffffff)
+          .setFriction(0.65)
+          .setRestitution(0.16),
+        it,
+        body
+      )
     this.active.add(it)
+    this.onActivate?.(it)
   }
   drop(it) {
+    if (it.body && it.loose && !it.broken) {
+      const [, h] = spec[it.type]
+      const rot = new Q().copy(it.body.rotation())
+      const p = new V(0, -h / 2, 0).applyQuaternion(rot).add(it.body.translation())
+      it.x = p.x
+      it.y = p.y
+      it.z = p.z
+      it.q = rot
+      it.loose = false
+      it.tilted = Math.abs(new V(0, 1, 0).applyQuaternion(rot).y) < 0.999
+    }
     if (it.body) this.sim.remove(it.body)
+    if (it.broken && it.body) it.goneAt = this.sim.time
     it.body = null
+    it.moving = false
     this.active.delete(it)
+    this.onDrop?.(it)
   }
   hit(it, o, j, pt) {
     // Only a moving actor can knock a standing prop loose. Its own floor or
     // shopfront support may return a larger reaction than the original hit.
-    if (!it.body || it.broken || !o || (o.kind === 'prop' && !o.broken)) return
+    if (!it.body || it.broken || !o || (o.kind === 'prop' && !o.broken && !o.moving)) return
+    // Loose fruit bounces off things. It does not knock them down.
+    if (o.kind === 'debris' && o.type === 'fruit') return
     const [, h, , mass, cost] = spec[it.type]
-    if (j < Math.max(28, mass * 0.37)) return
+    const threshold = Math.max(28, mass * 0.37)
+    if (j < threshold) {
+      // A firm knock dents street furniture without bringing it down.
+      if (j > threshold * 0.45 && dentable.has(it.type) && !it.dented && o.kind !== 'debris') {
+        it.dented = true
+        it.rustleUntil = this.sim.time + 0.8
+        this.onDamage?.(it, o, 'dent', pt, 0.1875)
+      }
+      return
+    }
     it.broken = true
-    it.expire = this.sim.time + 19 + Math.random() * 12
+    const rolling = it.type === 'cart' || it.type === 'drum'
+    it.expire = this.sim.time + (rolling ? 70 : 19 + Math.random() * 12)
+    it.cause = !!o?.cause
+    this.onDamage?.(it, o, 'break', pt, breakShare[it.type] ?? 1)
     const p = new V(it.x, it.y + 0.72, it.z),
       fx = this.fx
     const dir = new V().copy(it.body.linvel())
     if (h > 2.42) it.body.applyTorqueImpulse(new V(dir.z, 0, -dir.x).multiplyScalar(mass * 0.53), true)
-    it.cause = !!o?.cause
     this.onBreak?.(it, cost, pt)
     fx.burst(pt, 'sparks', Math.min(32, Math.ceil(j / 32)), 5)
     switch (it.type) {
@@ -460,7 +650,11 @@ export class Props {
       case 'fruit':
       case 'stall':
       case 'shelf':
-        fx.scatter(p, 'fruit', 30, 6)
+        fx.scatter(p, 'fruit', 30, 6, undefined, undefined, undefined, it)
+        break
+      case 'crate':
+        fx.scatter(p.clone().setY(it.y + 0.3), 'fruit', 9, 2.6, 0xff9613, undefined, undefined, it)
+        fx.burst(p, 'fleck', 14, 4, 0xc99a63)
         break
       case 'glass':
       case 'shelter':
@@ -487,8 +681,9 @@ export class Props {
     }
   }
   update(pos, dt) {
+    const view = this.view
     this.cool -= dt
-    if (this.last.distanceToSquared(pos) > 9 || this.cool < 0) {
+    if (!view && (this.last.distanceToSquared(pos) > 9 || this.cool < 0)) {
       this.cool = 0.45
       this.last.copy(pos)
       for (let it of this.active) {
@@ -512,19 +707,31 @@ export class Props {
     glows.clear()
     shadows.clear()
     roadSigns.clear()
-    const t = this.sim.time + 12
+    const t = this.sim.lights()
     this.stage.lampposts.length = 0
     for (let block of this.city.near)
       for (let it of block.props) {
-        const { x, z, type, q } = it
+        let { x, z, type, q } = it,
+          y = it.y
+        // In a replay: the recorded pose, or the object at home before it moved.
+        let pose = null,
+          broken = it.broken,
+          loose = it.loose && it.body
+        if (view) {
+          pose = view.at.get(it.index)
+          if (!pose && it.goneAt !== undefined && it.goneAt <= view.t) continue
+          broken = !!pose && it.broken
+          loose = !!pose
+          if (!pose && it.home) ({ x, y, z, q } = it.home)
+        }
         const D = (x - pos.x) ** 2 + (z - pos.z) ** 2
-        if (D > 25000 || (it.broken && !it.body)) continue
+        if (D > 25000 || (!view && it.broken && !it.body)) continue
         const [w, h, d] = spec[type]
         if (D > 8100 && h < 2.8) continue
-        if (D < 2500 && !it.broken && type !== 'glass')
+        if (D < 2500 && !broken && !loose && !it.tilted && type !== 'glass')
           shadows.push(
             x,
-            Math.max(0.134, it.y + 0.008),
+            Math.max(0.134, y + 0.008),
             z,
             horiz,
             Math.max(1.43, w * 1.65),
@@ -532,11 +739,12 @@ export class Props {
             1
           )
         const scale = it.span || 1
-        if (it.broken) {
-          const rot = new Q().copy(it.body.rotation()),
-            p = new V(0, -h / 2, 0).applyQuaternion(rot).add(it.body.translation())
-          if (type === 'palm' || type === 'tree') this.city.plants.add(type, p.x, p.y, p.z, rot, it.scale, 0)
-          else
+        if (broken || loose) {
+          const rot = new Q().copy(pose ? pose.q : it.body.rotation()),
+            p = new V(0, -h / 2, 0).applyQuaternion(rot).add(pose ? pose.p : it.body.translation())
+          if (type === 'palm' || type === 'tree') {
+            if (broken) this.city.plants.add(type, p.x, p.y, p.z, rot, it.scale, 0)
+          } else
             for (const pool of this.pools[type])
               pool.push(p.x, p.y, p.z, rot, scale, 1, 1, it.dye || it.color)
         } else if (type !== 'palm' && type !== 'tree') {
@@ -545,7 +753,7 @@ export class Props {
             const u = it.rustleUntil - this.sim.time
             height += Math.sin(u * 19) * 0.156 * u
           }
-          for (const pool of this.pools[type]) pool.push(x, it.y, z, q, scale, height, 1, it.dye || it.color)
+          for (const pool of this.pools[type]) pool.push(x, y, z, q, scale, height, 1, it.dye || it.color)
           if (type === 'lamp' && this.stage.dusk) {
             const light = new V(0, 7.68, 2.58).applyQuaternion(q)
             light.x += x

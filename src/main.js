@@ -18,6 +18,15 @@ import { AudioRig } from './sound.js'
 import { Hud, $, icon } from './hud.js'
 import { Menu, preferences, save } from './menu.js'
 import { small } from './fleet.js'
+import { Ledger } from './ledger.js'
+import { Controls } from './controls.js'
+import { Mission } from './missions.js'
+import { Progress } from './save.js'
+import { Replay } from './replay.js'
+// Objects that can be pushed without breaking. When one starts to move, the
+// ledger finds out what pushed it.
+const movable = new Set(['cart', 'drum', 'crate', 'bin', 'barrier', 'table', 'bench', 'paint', 'board'])
+const radius = { cart: 0.9, drum: 0.9, crate: 0.4, bin: 0.4, barrier: 0.8, table: 0.5, bench: 0.9 }
 const pick = a => a[Math.floor(Math.random() * a.length)]
 const suspension = [
   'Released due to insufficient remaining police vehicles.',
@@ -59,6 +68,16 @@ const comments = {
   board: ['Ad blocker', 'Finally, a genuinely useful invention.'],
   bench: ['Take a seat', 'No, not literally.'],
   barrier: ['Roadworks', 'Astonishing. Someone’s actually working.'],
+  crate: ['Citrus delivery', 'The oranges have been distributed. Locally.'],
+  cart: ['Shopping trolley', 'It has found its own way home.'],
+  drum: ['Cable drum', 'Broadband is now rolling out.'],
+}
+const dents = {
+  signal: ['Minor adjustment', 'It points somewhere else now.'],
+  lamp: ['Bent lamp post', 'It was like that when we got here.'],
+  board: ['Creased advert', 'The model now looks slightly surprised.'],
+  shelter: ['Dented shelter', 'The timetable is unaffected. It was already wrong.'],
+  pump: ['Dented pump', 'Unleaded, lightly crumpled.'],
 }
 class Game {
   async init() {
@@ -83,10 +102,27 @@ class Game {
     this.fx = new Effects(stage, sim)
     this.props = new Props(stage, sim, this.city, this.fx)
     this.traffic = new Traffic(stage, sim, this.fx)
+    this.ledger = new Ledger()
+    this.controls = new Controls()
+    this.walls = new Map()
+    this.progress = new Progress()
+    this.mission = null
+    // Water on the ground from broken hydrants: { x, z, r, until }.
+    this.puddles = []
+    sim.wetness = (x, z) => {
+      let w = 0
+      for (const p of this.puddles) {
+        const d = Math.hypot(x - p.x, z - p.z)
+        if (d < p.r && sim.time < p.until) w = Math.max(w, Math.min(1, (p.r - d) / 2.5))
+      }
+      return w
+    }
+    this.slow = { until: 0, ready: 0, scale: 1 }
     this.crowd = new Crowd(stage, sim, this.city, this.traffic, this.fx)
     this.audio = new AudioRig(this.settings)
     this.hud = new Hud(this.city)
     this.menu = new Menu(this)
+    this.replay = new Replay(this)
     this.keys = {}
     this.clearInputs()
     this.t = 0
@@ -223,24 +259,104 @@ class Game {
     this.flight = 0
     this.drift = 0
     this.drifts = 0
-    car.onImpact = (local, pt, dv, n, other) => {
+    car.lid = 'player'
+    car.label = 'Player'
+    car.assist = this.settings.assist
+    car.onScrape = (local, pt) => {
+      if (this.settings.baby) return
+      this.fx.burst(pt, 'sparks', 4, 3.2, undefined, car.vel)
+      this.audio.scrape?.(Math.min(1, car.kph / 90))
+    }
+    car.onImpact = (local, pt, dv, n, other, handle) => {
+      this.replay?.impact(this.sim.time, dv)
       this.model.impact(local, dv, (id, panel) => this.fx.detach(car, id, panel), n)
       this.stage.shake = !this.settings.baby && this.settings.shake ? Math.min(0.33, dv * 0.023) : 0
       this.flash = !this.settings.baby && this.settings.flashing ? Math.min(0.85, dv * 0.055) : 0
       this.audio.crash(Math.min(1, dv * 0.11), dv > 6)
       this.fx.burst(pt, 'sparks', clamp(dv * 3, 5, 60), 6.4, undefined, car.vel)
       if (dv > 5.2) this.fx.burst(pt, 'glass', Math.min(52, Math.ceil(dv * 2.7)), 5)
-      if (!other && dv > 4 && car.cause)
-        this.charge(Math.round(dv * 18), 'Urban planning', 'That wall has right of way. Fascinating.')
+      if (!other && dv > 4 && !this.settings.baby)
+        this.ledger.record('hit', this.wall(handle), car, pt, { t: this.sim.time, amount: dv * 18 })
+      this.carMessage(dv)
     }
     if (!first) this.hud.event(car.s.name, () => t(car.s.type) + ' • ' + number(car.s.mass) + ' kg')
   }
+  // Buildings and fixed walls, one ledger object per collider.
+  wall(handle) {
+    let w = this.walls.get(handle)
+    if (!w) {
+      w = { kind: 'wall', type: 'wall', lid: 'wall:' + handle, value: 400, label: 'Building', meaningful: false }
+      this.walls.set(handle, w)
+    }
+    return w
+  }
+  // Report a pulling suspension or a leaking radiator only when it is true.
+  carMessage(dv) {
+    const c = this.car
+    if (this.settings.baby || dv < 5) return
+    const pull = c.pull
+    if (c.leak > 0.05 && !this.leakNoted) {
+      this.leakNoted = true
+      this.hud.ticker('Radiator holed. Power fades as it boils. R repairs it.', 3)
+    } else if (Math.abs(pull) > 0.035 && Math.sign(pull) !== this.pullNoted) {
+      this.pullNoted = Math.sign(pull)
+      this.hud.ticker(pull > 0 ? 'Suspension bent: pulls to the left.' : 'Suspension bent: pulls to the right.', 2.6)
+    }
+  }
+  // The ledger reports every recorded event. Billed events raise the heat
+  // and show the caption; the replay and the mission collect them too.
+  onLedger(e) {
+    this.replay?.mark(e)
+    this.mission?.event(e)
+    if (e.style || !e.billed) return
+    const type = e.subject.type
+    let title, joke
+    if (e.subject.kind === 'traffic') {
+      if (type === 'police') {
+        title = 'Budget cuts'
+        joke = 'Another patrol car has taken early retirement.'
+      } else if (e.kind === 'hit') {
+        title = 'Second opinion'
+        joke = 'Still a write-off.'
+      } else {
+        title = type === 'taxi' ? 'Fare enough' : 'Fender bender'
+        joke = pick([
+          'That’ll buff out. With a new car.',
+          'A text-book example of queue jumping.',
+          'Do exchange details. Preferably before they fall off.',
+        ])
+      }
+    } else if (type === 'wall') {
+      title = 'Urban planning'
+      joke = 'That wall has right of way. Fascinating.'
+    } else if (e.kind === 'dent') [title, joke] = dents[type] || ['Dented', 'It adds character.']
+    else [title, joke] = comments[type] || ['Public service', 'You’ll be hearing from the council.']
+    this.charge(e.billed, title, joke, e)
+  }
   bindWorld() {
     const { traffic, crowd, props, audio } = this
+    this.ledger.on(e => this.onLedger(e))
+    props.onDamage = (it, o, kind, pt, fraction) => {
+      if (this.settings.baby) return
+      const e = this.ledger.record(kind, it, o, pt, { t: this.sim.time, fraction })
+      it.cause = e.root === 'player'
+    }
+    props.onActivate = it => {
+      if (it.market || movable.has(it.type)) this.ledger.watch(it)
+    }
+    traffic.onSwerve = (it, cause) => {
+      if (this.settings.baby || !cause) return
+      this.ledger.record('swerve', it, cause, new V(it.x, it.y + 1, it.z), { t: this.sim.time })
+      if (Math.hypot(it.x - this.car.pos.x, it.z - this.car.pos.z) < 70) {
+        this.hud.comic(new V(it.x, it.y + 2.4, it.z), pick(['HONK!', 'SCREECH!', 'OI!']), true)
+        audio.horn?.(0.5)
+      }
+    }
     const outages = new Set()
     traffic.isSignalDown = (x, z, v) => outages.has([x, z, v].join())
     props.onBreak = (it, cost) => {
       if (it.type === 'signal') outages.add([it.cx, it.cz, it.vertical].join())
+      if (it.type === 'hydrant') this.puddles.push({ x: it.x, z: it.z, r: 7, until: this.sim.time + 90 })
       // In Baby mode a seat can break, but its occupant leaves it safely.
       if (this.settings.baby) {
         if (it.cause) audio.crash(0.64, ['glass', 'shelter'].includes(it.type))
@@ -272,41 +388,38 @@ class Game {
           true
         )
       }
-      let [title, joke] = comments[it.type] || ['Public service', 'You’ll be hearing from the council.']
-      this.charge(cost, title, joke)
       audio.crash(0.64, ['glass', 'shelter'].includes(it.type))
     }
     props.onPaint = (p, color) => {
       if (this.car.pos.distanceTo(p) < 6) this.model.lacquer.color.set(color)
       for (let it of traffic.all) if (Math.hypot(it.x - p.x, it.z - p.z) < 6) it.color = color
     }
-    traffic.onWreckHit = dv =>
-      this.charge(Math.round(Math.min(350, dv * 12)), 'Second opinion', 'Still a write-off.')
-    traffic.onCrash = (it, other, j) => {
+    traffic.onWreckHit = (dv, it, o, p) => {
+      if (this.settings.baby) return
+      this.ledger.record('hit', it, o, p, { t: this.sim.time, amount: Math.min(350, dv * 12) })
+    }
+    traffic.onCrash = (it, other, j, p, quiet) => {
       if (this.settings.baby) {
-        if (it.cause) audio.crash(0.8, j > 7000)
+        if (it.cause && !quiet) audio.crash(0.8, j > 7000)
+        return
+      }
+      // A vehicle that ran into a wall while dodging carries its own chain.
+      const trigger = other || { kind: 'wall', type: 'wall', lid: 'wall', chain: it.chain, meaningful: false }
+      const amount =
+        it.type === 'police' ? 2200 : it.type === 'bus' || it.type === 'truck' ? 1380 : small(it.type) ? 360 : 725
+      const e = this.ledger.record('crash', it, trigger, p || new V(it.x, it.y, it.z), { t: this.sim.time, amount })
+      it.cause = e.root === 'player'
+      if (quiet) {
+        if (it.cause) audio.crash(0.6, j > 7000)
         return
       }
       if (small(it.type) || it.type === 'police') crowd.spill(it, new V().copy(it.body.linvel()))
       if (it.type === 'police') {
         if (!it.cause) return
         this.wrecks++
-        this.charge(2200, 'Budget cuts', 'Another patrol car has taken early retirement.')
         if (it.cop) audio.radio()
         this.reportAt = this.sim.time + 2
-      } else if (it.cause) {
-        const bill = it.type === 'bus' || it.type === 'truck' ? 1380 : small(it.type) ? 360 : 725
-        this.charge(
-          bill,
-          it.type === 'taxi' ? 'Fare enough' : 'Fender bender',
-          pick([
-            'That’ll buff out. With a new car.',
-            'A text-book example of queue jumping.',
-            'Do exchange details. Preferably before they fall off.',
-          ])
-        )
-        audio.crash(0.8, j > 7000)
-      }
+      } else if (it.cause) audio.crash(0.8, j > 7000)
     }
     crowd.onBump = p => {
       if (!this.car.hasDriven && !this.tier) return
@@ -319,7 +432,8 @@ class Game {
         suit: 'Flew business class.',
         police: 'An officer has been elevated to a senior position.',
       }
-      this.charge(175, 'Mind the gap', lines[p.role] || 'Ten for the dismount. Two for parking.')
+      // People are not property: no bill and no points, but the police notice.
+      this.charge(0, 'Mind the gap', lines[p.role] || 'Ten for the dismount. Two for parking.', null, 175)
     }
     crowd.onHedge = bush => {
       if (Math.hypot(bush.x - this.car.pos.x, bush.z - this.car.pos.z) < 30)
@@ -357,11 +471,19 @@ class Game {
         )
     }
   }
-  charge(amount, title, joke) {
+  charge(amount, title, joke, event = null, severity = amount) {
     if (this.settings.baby) return
     const now = this.sim.time
-    this.damage += amount
-    this.heat = offence(this.heat, amount, now - this.lastOffence)
+    this.damage = this.ledger.bill
+    // During a mission the police are busy elsewhere: bill, but no heat.
+    if (this.mission?.active) {
+      if (now - this.lastMessage > 0.48 || amount > 1400) {
+        this.hud.event(title, joke, amount)
+        this.lastMessage = now
+      }
+      return
+    }
+    this.heat = offence(this.heat, severity, now - this.lastOffence)
     this.evaded = false
     this.lastOffence = now
     this.escape = 0
@@ -375,6 +497,8 @@ class Game {
   repair(silent = false) {
     this.car.repair()
     this.model.repair()
+    this.leakNoted = false
+    this.pullNoted = 0
     this.stranded = 0
     if (!silent) {
       this.hud.event(
@@ -413,6 +537,58 @@ class Game {
     this.repair(true)
     this.hud.event(point.name, point.type)
   }
+  startMission() {
+    this.menu.close()
+    this.mission ??= new Mission(this)
+    this.mission.begin()
+  }
+  // Put the city back as it was at the start: traffic from the same seed,
+  // signals at the same phase, every object at home and no debris. Used by
+  // mission starts and retries, so every attempt meets the same world.
+  resetWorld(point, carIndex = this.car.index) {
+    const { sim, traffic, props, fx } = this
+    sim.clock = sim.time
+    this.heat = this.tier = this.escape = this.arrest = 0
+    this.evaded = this.cooling = this.seen = false
+    this.lastOffence = -100
+    traffic.standDown()
+    traffic.reset(point)
+    for (const it of this.city.props)
+      if (it.broken || it.loose || it.dented || it.body || it.moving || it.chain) props.restore(it)
+    fx.clearDebris()
+    this.puddles.length = 0
+    this.walls.clear()
+    this.ledger.reset()
+    this.damage = this.objects = this.wrecks = 0
+    if (this.car.index !== carIndex) this.changeCar(carIndex)
+    this.transport(point)
+    this.repair(true)
+    this.car.hasDriven = false
+    this.controls.reset()
+    this.slow.until = this.slow.ready = 0
+    this.city.update(this.car.pos)
+    props.cool = -1
+    props.update(this.car.pos, 0)
+    this.hud.clearMessages()
+    this.hud.lastValue = -1
+  }
+  // Slow motion: up to five seconds, then twenty seconds to recharge. Not
+  // available while the police are watching.
+  slowMotion() {
+    const s = this.slow,
+      now = this.sim.time
+    if (!this.settings.slowmo || this.settings.baby) return
+    if (s.until > now) {
+      s.until = now
+      s.ready = now + 20
+      return
+    }
+    if (this.tier >= 2 || this.traffic.cops.length) return this.hud.ticker('No slow motion during a pursuit.', 1.6)
+    if (now < s.ready) return this.hud.ticker(() => t('Slow motion recharging') + ' · ' + Math.ceil(s.ready - now) + ' s', 1.4)
+    s.until = now + 5
+    s.ready = now + 25
+    this.hud.ticker('Slow motion', 1)
+  }
   restart() {
     this.heat = 0
     this.tier = 0
@@ -426,6 +602,7 @@ class Game {
     for (let o of this.props.active) o.cause = false
     for (let o of this.sim.entities.values()) if (o.kind === 'debris') o.cause = false
     this.damage = this.objects = this.wrecks = this.best = 0
+    this.ledger.reset()
     this.transport({ ...spawn, ...this.traffic.clearRoad(spawn) })
     this.repair(true)
     this.hud.event('Released', 'Try to look sorry on the way out.')
@@ -491,13 +668,34 @@ class Game {
   }
   clearInputs() {
     this.keys = {}
-    this.input = { gas: 0, brake: 0, steer: 0, hand: false }
+    this.controls?.reset()
+    this.input = this.controls ? this.controls.input : { gas: 0, brake: 0, steer: 0, hand: false }
+    this.pad = null
     this.drag = null
     document.querySelectorAll('.held').forEach(el => el.classList.remove('held'))
   }
   action(code) {
     const { menu, stage } = this
+    if (this.replay?.active) return this.replay.key(code)
+    if (code === 'Backspace' && this.mission && this.mission.state !== 'idle') {
+      if (this.paused && menu.index !== 7 && menu.index !== 0 && menu.index !== 6) return
+      this.mission.retry()
+      return
+    }
+    if (code === 'KeyT' && this.replay?.ready && (!this.paused || menu.index === 7 || menu.index === 0)) {
+      this.replay.open()
+      return
+    }
     if (this.paused) {
+      if (menu.index === 6 && code === 'Enter') {
+        this.startMission()
+        return
+      }
+      if (code === 'KeyJ' && !this.settings.baby) {
+        if (menu.index === 6) menu.close()
+        else menu.open(6)
+        return
+      }
       if (menu.index === 5) {
         if (['Enter', 'Space'].includes(code)) {
           this.restart()
@@ -550,6 +748,16 @@ class Game {
         this.audio.horn()
         if (!this.settings.baby) this.traffic.panic(this.car.pos)
         break
+      case 'KeyJ':
+        if (!this.settings.baby) menu.open(6)
+        break
+      case 'KeyQ':
+        this.slowMotion()
+        break
+      case 'F2':
+        this.settings.devHud = !this.settings.devHud
+        this.syncSettings()
+        break
     }
   }
   bindControls() {
@@ -564,7 +772,7 @@ class Game {
         document.activeElement?.tagName === 'BUTTON'
       )
         return
-      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
+      if (e.code === 'Space' || e.code === 'Backspace' || e.code === 'F2' || e.code.startsWith('Arrow')) e.preventDefault()
       if (e.repeat) return
       this.audio.start()
       const code = aliases[e.code] || e.code
@@ -620,33 +828,53 @@ class Game {
       this.pointer = performance.now()
     })
   }
+  // Read the controller once per frame. Keyboard ramps run in the fixed step.
   readInput() {
-    const k = this.keys,
-      ip = this.input
-    ip.gas = +!!k.KeyW
-    ip.brake = +!!k.KeyS
-    ip.steer = +!!k.KeyA - +!!k.KeyD
-    ip.hand = !!k.Space
     this.padLook = false
+    this.pad = null
     const pad = navigator.getGamepads?.()[0]
     if (pad && pad.mapping === 'standard') {
       const a = pad.axes[0]
-      if (Math.abs(a) > 0.12) ip.steer = (-Math.sign(a) * (Math.abs(a) - 0.12)) / 0.88
-      ip.gas = Math.max(ip.gas, pad.buttons[7].value)
-      ip.brake = Math.max(ip.brake, pad.buttons[6].value)
-      ip.hand ||= pad.buttons[0].pressed
+      this.pad = {
+        steer: Math.abs(a) > 0.12 ? (-Math.sign(a) * (Math.abs(a) - 0.12)) / 0.88 : 0,
+        gas: pad.buttons[7].value,
+        brake: pad.buttons[6].value,
+        hand: pad.buttons[0].pressed,
+      }
       this.padLook = pad.buttons[3].pressed
+    }
+  }
+  // Moving loose objects that drivers should react to.
+  hazards() {
+    const list = this.traffic.obstacles
+    list.length = 0
+    for (const it of this.props.active) {
+      const b = it.body
+      if (!b || b.isSleeping()) continue
+      const v = b.linvel()
+      if (v.x * v.x + v.z * v.z < 0.8) continue
+      const p = b.translation()
+      list.push({ x: p.x, y: p.y - 0.5, z: p.z, vx: v.x, vz: v.z, r: radius[it.type] ?? 0.6, entity: it })
     }
   }
   step() {
     const c = this.car
+    // Test hook: a scripted driver sets keys at fixed steps.
+    this.pilot?.(this)
+    this.controls.update(this.keys, dt, this.pad)
+    this.mission?.input(this.input)
+    if (this.traffic.tick % 5 === 0) this.hazards()
     if (this.settings.baby && this.input.hand)
       c.tick({ gas: 0, brake: 0, steer: this.input.steer, hand: false })
     else c.tick(this.input)
     this.traffic.step(dt, c, this.tier, this.evaded || this.escape > 0, this.crowd.people)
     this.crowd.step(dt, c)
+    this.props.step(dt)
     this.sim.step()
     c.read()
+    if (!this.settings.baby) this.ledger.scan(this.sim, this.sim.time)
+    this.replay?.record()
+    this.mission?.step(dt)
     const outside = c.pos.y < -5.3 || c.pos.x < -849 || c.pos.x > 624 || Math.abs(c.pos.z) > 736
     if (this.settings.baby) {
       const stuck = c.up.y < 0.42 || (c.kph < 2 && (this.input.gas || this.input.brake))
@@ -657,9 +885,14 @@ class Game {
       return
     }
     this.best = Math.max(this.best, c.kph)
-    if (c.air > 0.1) this.flight = c.air
-    else if (this.flight > 0.35) {
+    if (c.air > 0.1) {
+      if (!this.flight) this.takeoff = c.pos.clone()
+      this.flight = c.air
+    } else if (this.flight > 0.35) {
       const seconds = this.flight
+      const metres = this.takeoff ? Math.hypot(c.pos.x - this.takeoff.x, c.pos.z - this.takeoff.z) : 0
+      this.ledger.noteJump(seconds, metres)
+      if (c.up.y > 0.4 && c.damage < 100) this.ledger.style('jump', Math.round(seconds * 150), this.sim.time)
       if (this.hud.notice < 0.3 && c.up.y > 0.4)
         this.hud.event(
           () => decimal(seconds) + ' ' + t('s airborne'),
@@ -672,10 +905,11 @@ class Game {
           2.25
         )
       this.flight = 0
-    }
+    } else this.flight = 0
     if (c.grounded > 1 && c.kph > 32 && Math.abs(c.speed) < c.kph * 0.259 && c.sliding > 0.44)
       this.drift += Math.abs(c.speed) * dt
     else if (this.drift > 0) {
+      if (this.drift > 8) this.ledger.style('drift', Math.round(this.drift * 6), this.sim.time)
       if (this.drift > 8 && this.hud.notice < 0.2) {
         const metres = Math.round(this.drift)
         this.hud.event(() => number(metres) + ' ' + t('m drift'), 'Parallel parking, broadly speaking.', 0, 2)
@@ -711,10 +945,17 @@ class Game {
   animate(now) {
     const h = clamp((now - this.prev) / 1000, 0.0001, 0.12)
     this.prev = now
+    if (this.replay?.active) {
+      this.replay.frame(h)
+      requestAnimationFrame(this.animate)
+      return
+    }
     if (!this.paused) {
       this.t++
       this.readInput()
-      this.acc += h
+      const slow = this.slow.until > this.sim.time && !this.tier
+      this.slow.scale = slow ? 0.3 : 1
+      this.acc += h * this.slow.scale
       const { car: c, traffic, stage, fx, crowd, sim } = this
       this.city.update(c.pos)
       this.props.update(c.pos, h)
@@ -741,6 +982,7 @@ class Game {
       this.audio.update(c, traffic, this.input, traffic.inSight ? this.tier : 0, stage.camera)
       this.flash = Math.max(0, this.flash - h * 2.6)
       this.hud.update(c, this, h)
+      this.mission?.draw()
       stage.draw()
       if (this.t === 3) $('#boot').classList.add('done')
       if (c.kph > 5 && now - (this.pointer || 0) > 2000) document.body.classList.add('idle')

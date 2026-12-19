@@ -5,7 +5,12 @@ import { places, district } from './map.js'
 import { units } from './navigation.js'
 import { $, icon } from './hud.js'
 import { t, language, number, pounds, decimal, tagline } from './i18n.js'
-const tabs = ['Pause', 'Garage', 'City map', 'Controls', 'Settings']
+import { briefPanel, resultPanel } from './missions.js'
+// Panel indices stay fixed: 5 is the arrest report, 6 the mission brief and
+// 7 the mission result. The tab bar shows them in the same order everywhere.
+const tabs = ['Pause', 'Garage', 'City map', 'Controls', 'Settings', null, 'Missions']
+const order = [0, 6, 1, 2, 3, 4]
+const tabOf = i => (i === 7 ? 6 : i)
 const bindings = [
   ['Drive & steer', 'W A S D', '↑ ← ↓ →'],
   ['Brake, then reverse', 'S'],
@@ -18,11 +23,16 @@ const bindings = [
   ['Recover to road', 'F'],
   ['Change car', 'V'],
   ['City map', 'M'],
+  ['Missions', 'J'],
+  ['Retry mission', 'Backspace'],
+  ['Replay', 'T'],
+  ['Slow motion', 'Q'],
+  ['Developer overlay', 'F2'],
   ['Daylight / dusk', 'L'],
   ['Sound on / off', 'B'],
   ['Pause / resume', 'Esc'],
 ]
-const storage = 'mayhem-city.preferences.v1'
+const storage = 'mayhem-city-2.preferences.v1'
 export function preferences() {
   const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
   const defaults = {
@@ -35,6 +45,10 @@ export function preferences() {
     shake: motion,
     flashing: motion,
     adaptive: true,
+    // Stability assist: 1 full, 0.5 sport, 0 off.
+    assist: 1,
+    slowmo: true,
+    devHud: false,
   }
   try {
     const saved = JSON.parse(localStorage.getItem(storage) || '{}')
@@ -64,6 +78,26 @@ function bindingsList(arr) {
   return arr
     .map(([k, a, b]) => row(k, '<kbd>' + t(a) + '</kbd>' + (b ? ' &nbsp; <kbd>' + b + '</kbd>' : '')))
     .join('')
+}
+// The insurer's itemised claim: what was billed, by category, and the
+// highlights of the session.
+function claim(g, row) {
+  const r = g.ledger.report()
+  const c = r.categories
+  return (
+    row('Cost to the taxpayer', pounds(r.bill)) +
+    row('Vehicles', pounds(c.vehicles)) +
+    row('Utilities', pounds(c.utilities)) +
+    row('Street furniture', pounds(c.furniture)) +
+    row('Shops', pounds(c.shops + c.buildings)) +
+    row('Longest chain', r.longest ? number(r.longest.count) + ' ' + t(r.longest.count === 1 ? 'object' : 'objects') : '—') +
+    row('Most expensive item', r.priciest ? t(r.priciest.label) + ' · ' + pounds(r.priciest.pounds) : '—') +
+    row('Longest jump', r.jump ? number(Math.round(r.jump.metres)) + ' m · ' + decimal(r.jump.seconds) + ' s' : '—') +
+    row('Police collateral', pounds(r.police)) +
+    row('Points', number(r.score) + (r.bestCombo > 1 ? ' · ' + t('best combo') + ' ×' + r.bestCombo : '')) +
+    row('Vehicle condition', Math.round(100 - g.car.damage) + '%') +
+    row('Police cars retired', g.wrecks)
+  )
 }
 export class Menu {
   constructor(game) {
@@ -102,7 +136,10 @@ export class Menu {
           return
         }
         if (setting === 'quality') g.quality((g.settings.quality + 1) % 3)
-        else g.settings[setting] = !g.settings[setting]
+        else if (setting === 'assist') {
+          g.settings.assist = g.settings.assist === 1 ? 0.5 : g.settings.assist === 0.5 ? 0 : 1
+          g.car.assist = g.settings.assist
+        } else g.settings[setting] = !g.settings[setting]
         g.syncSettings()
         this.open(4)
         return
@@ -135,6 +172,23 @@ export class Menu {
           g.restart()
           this.close()
           break
+        case 'mission':
+          g.startMission()
+          break
+        case 'retry':
+          g.mission?.retry()
+          break
+        case 'leave':
+          g.mission?.exit()
+          this.close()
+          break
+        case 'replay':
+          g.replay?.open()
+          break
+        case 'freshSave':
+          g.progress.startFresh()
+          this.open(6)
+          break
       }
     })
   }
@@ -166,10 +220,11 @@ export class Menu {
     const nav = $('#overlay nav')
     nav.hidden = i === 5
     nav.innerHTML =
-      tabs
+      order
+        .filter(k => !(g.settings.baby && k === 6))
         .map(
-          (s, k) =>
-            '<button data-tab="' + k + '" class="' + (k === i ? 'active' : '') + '">' + t(s) + '</button>'
+          k =>
+            '<button data-tab="' + k + '" class="' + (k === tabOf(i) ? 'active' : '') + '">' + t(tabs[k]) + '</button>'
         )
         .join('') +
       '<button id="close" data-do="resume">' +
@@ -190,10 +245,11 @@ export class Menu {
       }
       el.innerHTML = `<div class="split"><div><div class="eyebrow">MAYHEM CITY &nbsp; / &nbsp; ${t(zone.name)}</div>
    <h1>${t('Tea break.')}</h1><p>${t(tagline)}</p>
-   <div class="actions">${button(icon('play') + ' ' + t('Resume'), 'resume', true)}${button('Recover', 'recover')}${button('Repair', 'repair')}</div>
+   <div class="actions">${button(icon('play') + ' ' + t('Resume'), 'resume', true)}${g.mission?.active ? button('Retry mission', 'retry') : ''}${g.replay?.ready ? button('Watch replay', 'replay') : ''}${button('Recover', 'recover')}${button('Repair', 'repair')}</div>
+   <button class="baby-button mission-button" data-tab="6">${icon('star')}<span><strong>${t('Domino')}</strong><small>${t('A chain reaction in the market. Bronze, silver or gold.')}</small></span>${icon('right')}</button>
    <button class="baby-button" data-setting="baby">${icon('star')}<span><strong>${t('Baby mode')}</strong><small>${t('Slower cars, safe pedestrians and a star hunt.')}</small></span>${icon('right')}</button>
    </div><div><h2>${t('Damage report')}</h2>
-   ${row('Cost to the taxpayer', pounds(g.damage))}${row('Vehicle', c.s.name)}${row('Vehicle condition', Math.round(100 - c.damage) + '%')}${row('Top speed', Math.round(g.best) + ' km/h')}${row('Street objects demolished', g.objects)}${row('Police cars retired', g.wrecks)}
+   ${claim(g, row)}
    </div></div>`
     } else if (i === 1) {
       if (!this.images.length) this.thumbnails()
@@ -237,6 +293,13 @@ export class Menu {
         ['quality', 'Graphics', ['Performance', 'Balanced', 'High'][g.settings.quality]],
         ['dusk', 'Time of day', g.settings.dusk ? 'Dusk' : 'Daylight'],
         ['adaptive', 'Adaptive resolution'],
+        ...(baby
+          ? []
+          : [
+              ['assist', 'Stability assist', g.settings.assist === 1 ? 'Full' : g.settings.assist === 0.5 ? 'Sport' : 'Off'],
+              ['slowmo', 'Slow motion (Q)'],
+              ['devHud', 'Developer overlay'],
+            ]),
         ['sound', 'Sound effects'],
         ...(baby
           ? []
@@ -247,6 +310,10 @@ export class Menu {
             ]),
       ]
       el.innerHTML = `<div class="split"><div><div class="eyebrow">${g.stage.renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'} • Rapier 3D</div><h1>${t('Settings')}</h1><p>${t('Preferences are saved in this browser.')}</p><p>${t('In Baby mode, cars drive more slowly and people hop aside. Cars can still get dented and street furniture can topple. Collect stars without penalties or chases.')}</p></div><div>${settings.map(([k, title, val]) => `<button class="setting row" data-setting="${k}" ${k === 'baby' ? 'aria-pressed="' + baby + '"' : ''}><span>${t(title)}</span><span>${t(val || (g.settings[k] ? 'On' : 'Off'))}</span></button>`).join('')}</div></div>`
+    } else if (i === 6) {
+      el.innerHTML = briefPanel(g, button, row, icon)
+    } else if (i === 7) {
+      el.innerHTML = resultPanel(g, button, row, icon)
     } else {
       el.innerHTML = `<div class="split"><div><div class="eyebrow">${t('Mayhem City Police • Arrest report')}</div><h1>${language === 'hu' ? 'El' : 'Nick'}<span style="color:var(--yellow)">${language === 'hu' ? 'kaptak.' : 'ed.'}</span></h1>
    <p>${t(g.outcome)}</p><div class="actions">${button('Back to the city', 'restart', true)}</div></div><div><h2>${t('Exhibit A')}</h2>

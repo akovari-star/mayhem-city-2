@@ -1,0 +1,17 @@
+import { chromium } from 'playwright'
+import { browserBinary } from '../browser.mjs'
+const browser = await chromium.launch({ executablePath: browserBinary(), headless: true, args: ['--enable-unsafe-webgpu','--disable-background-timer-throttling','--disable-renderer-backgrounding'] })
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+page.on('pageerror', e => console.log('pageerror', e.message))
+page.on('console', m => console.log('console', m.type(), m.text().slice(0, 200)))
+await page.addInitScript(() => localStorage.setItem('mayhem-city-2.preferences.v1', JSON.stringify({ language: 'en', sound: false, adaptive: false, quality: 0 })))
+await page.goto('http://127.0.0.1:5184/')
+await page.waitForFunction(() => window.stats?.t > 5 && window.game, null, { timeout: 60000 })
+const s = () => page.evaluate(() => ({ t: window.stats.t, time: +window.game.sim.time.toFixed(2), paused: window.game.paused, menu: window.game.menu.index, hidden: document.hidden }))
+console.log(await s())
+await page.evaluate(() => window.game.startMission())
+await page.waitForTimeout(1000)
+console.log(await s())
+await page.waitForTimeout(2000)
+console.log(await s())
+await browser.close()

@@ -108,10 +108,15 @@ export class Physics {
     this.queue = new R.EventQueue(true)
     this.entities = new Map()
     this.time = 0
+    // Signal clock origin. A mission restart sets it so the lights repeat.
+    this.clock = 0
     // Collider handle -> { grip, wetLoss, name }. Unlisted colliders are dry asphalt.
     this.surfaces = new Map()
     // Optional water field (x, z) -> 0..1. Rain, puddles and hydrant spills write to it.
     this.wetness = null
+  }
+  lights() {
+    return this.time - this.clock + 12
   }
   surface(handle) {
     return this.surfaces.get(handle)
@@ -343,6 +348,11 @@ export class Car {
   }
   get cause() {
     return this.hasDriven && this.kph > 3.5
+  }
+  // Responsible for what it touches: it has been driven and was moving
+  // before this step. A parked car that is rammed starts nothing.
+  get blame() {
+    return !!this.hasDriven && this.prevVel.lengthSq() > 0.16
   }
   tick(input) {
     if (input.gas || input.brake) this.hasDriven = true

@@ -41,6 +41,7 @@ function grassPrint() {
 }
 export class Effects {
   constructor(stage, sim) {
+    this.serial = 0
     this.stage = stage
     this.sim = sim
     this.parts = []
@@ -238,7 +239,11 @@ export class Effects {
     this.stage.scene.add(mesh)
     this.items.push({ mesh, body, life: 27 })
   }
+  // owner: the object that shed these pieces. Its causal chain and group pass
+  // to every piece, so a rolling orange still belongs to its crate.
   scatter(p, type, count, power = 5, col, size, vel, cause = false) {
+    const owner = cause && typeof cause === 'object' ? cause : null
+    if (owner) cause = !!owner.cause
     for (let n = 0; n < count && this.items.length < 170; n++) {
       const apple = type === 'fruit',
         coin = type === 'coin',
@@ -269,10 +274,21 @@ export class Effects {
           .setMass(panel ? 26 : 0.44)
           .setRestitution(apple ? 0.64 : 0.44)
           .setFriction(0.67),
-        panel ? { kind: 'debris', cause } : null,
+        panel || owner
+          ? {
+              kind: 'debris',
+              cause,
+              lid: 'deb:' + this.serial++,
+              type: type === 'fruit' ? 'fruit' : 'debris',
+              group: owner ? owner.group || owner.lid : undefined,
+              chain: owner?.chain ? { ...owner.chain } : null,
+              value: 0,
+              meaningful: false,
+            }
+          : null,
         body
       )
-      this.items.push({ type, c, body, scale, life: 9 + rand() * 16 })
+      this.items.push({ type, c, body, scale, life: 9 + rand() * 16, owner })
     }
   }
   stream(p, ttl = 9, park = false) {
@@ -342,6 +358,15 @@ export class Effects {
           }
         }
       }
+    // Replay: draw recorded water jets and debris; live ones stay untouched.
+    const view = this.view
+    if (view) {
+      for (const p of view.streams)
+        for (let j = 0; j < 22; j++) {
+          let u = j / 22
+          pool.water.push(p.x + Math.sin(t * 7 + u * 4) * u * 0.27, p.y + u * 4, p.z, null, 0.094 + u * 0.14, 0.16, 0.091 + u * 0.13, 0x94dafe)
+        }
+    }
     this.streams = this.streams.filter(st => {
       st.ttl -= dt
       st.next -= dt
@@ -398,7 +423,14 @@ export class Effects {
       }
       return true
     })
-    this.items = this.items.filter(it => {
+    if (view)
+      for (const { it, p, q } of view.items) {
+        if (it.mesh) {
+          it.mesh.position.copy(p)
+          it.mesh.quaternion.copy(q)
+        } else pool[it.type].push(p.x, p.y, p.z, q, ...it.scale, it.c)
+      }
+    if (!view) this.items = this.items.filter(it => {
       let p = it.body.translation()
       if ((it.life -= dt) < 0 || Math.hypot(p.x - player.x, p.z - player.z) > 115 || p.y < -9) {
         this.removeItem(it)
@@ -412,16 +444,19 @@ export class Effects {
       pool[it.type].push(p.x, p.y, p.z, it.body.rotation(), ...it.scale, it.c)
       return true
     })
-    this.tracks = this.tracks
+    // Marks on the ground keep their live age during a replay.
+    const live = view ? 0 : dt
+    if (!view)
+      this.tracks = this.tracks
       .filter(({ p }) => Math.abs(p.x - player.x) + Math.abs(p.z - player.z) < 200)
       .slice(-735)
     this.tracks = this.tracks.filter(it => {
       const p = it.p
       pool.tracks.push(p.x, p.y + 0.018, p.z, it.q, 0.246, it.len + 0.15, 1, 0x15151a)
-      return (it.life -= dt) > 0
+      return (it.life -= live) > 0
     })
     this.impressions = this.impressions.filter(it => {
-      it.life -= dt
+      it.life -= live
       if (it.life <= 0 || Math.hypot(it.x - player.x, it.z - player.z) > 124) return false
       const f = Math.min(1, it.life * 0.71)
       pool.impression.push(it.x, 0.162, it.z, it.q, 1.98 * f, 2.64 * f, 1)
@@ -430,7 +465,7 @@ export class Effects {
     this.stains = this.stains.filter(it => {
       const p = it.p
       pool.tracks.push(p.x, 0.132, p.z, it.q, it.s, it.s * 0.75, 1, it.c)
-      return (it.life -= dt) > 0
+      return (it.life -= live) > 0
     })
     for (let p of Object.values(pool)) p.flush()
   }
