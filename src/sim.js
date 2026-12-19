@@ -108,6 +108,16 @@ export class Physics {
     this.queue = new R.EventQueue(true)
     this.entities = new Map()
     this.time = 0
+    // Collider handle -> { grip, wetLoss, name }. Unlisted colliders are dry asphalt.
+    this.surfaces = new Map()
+    // Optional water field (x, z) -> 0..1. Rain, puddles and hydrant spills write to it.
+    this.wetness = null
+  }
+  surface(handle) {
+    return this.surfaces.get(handle)
+  }
+  wet(x, z) {
+    return this.wetness ? this.wetness(x, z) : 0
   }
   box(x, y, z, w, h, d, q, owner, body, friction = 0.46) {
     const c = R.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
@@ -150,7 +160,7 @@ export class Physics {
       pt.divideScalar(contacts)
       let A = this.entities.get(a),
         B = this.entities.get(b)
-      hits.push({ A, B, j, pt, n: new V().copy(e.maxForceDirection()) })
+      hits.push({ A, B, a, b, j, pt, n: new V().copy(e.maxForceDirection()) })
     })
     // A window can report a contact against its frame in the same step as
     // the car. Resolve the incoming hit before secondary and support forces.
@@ -159,9 +169,9 @@ export class Physics {
     while (hits.length) {
       let next = hits.findIndex(h => h.A?.cause || h.B?.cause)
       if (next < 0) next = hits.findIndex(h => h.A && h.B)
-      const { A, B, j, pt, n } = hits.splice(Math.max(0, next), 1)[0]
-      A?.hit?.(B, j, pt, n)
-      B?.hit?.(A, j, pt, n.clone().negate())
+      const { A, B, a, b, j, pt, n } = hits.splice(Math.max(0, next), 1)[0]
+      A?.hit?.(B, j, pt, n, b)
+      B?.hit?.(A, j, pt, n.clone().negate(), a)
     }
   }
 }
@@ -210,6 +220,9 @@ export class Car {
     this.pos = new V()
     this.rot = new Q()
     this.vel = new V()
+    this.prevVel = new V()
+    // 0 disables yaw assistance, 0.5 is light, 1 is the standard level.
+    this.assist = 1
     this.front = new V()
     this.up = new V()
     this.wheels = []
@@ -225,6 +238,7 @@ export class Car {
           defect: 0,
           offset: 0,
           slip: 0,
+          wet: 0,
           point: new V(),
           steer: 0,
         })
@@ -244,32 +258,77 @@ export class Car {
     this.air = 0
     this.sliding = 0
     this.braking = false
+    this.reverseHold = 0
     for (const w of this.wheels) {
-      w.omega = w.offset = w.slip = 0
+      w.omega = w.offset = w.slip = w.wet = 0
     }
     this.read()
+    this.prevVel.copy(this.vel)
   }
   repair() {
     this.damage = 0
     this.lastImpact = -1
+    this.lastScrape = -1
+    this.impactAt = null
+    this.impactDv = 0
+    // Front-end damage opens a coolant leak. Power fades as the level drops.
+    this.leak = 0
+    this.coolant = 1
+    this.zones = {}
     for (let w of this.wheels) w.defect = 0
   }
-  hit(other, j, p, n) {
+  // Wheel alignment damage acts as toe on each corner. A front toe-out on the
+  // left steers the car right, a rear toe on the same side steers it left.
+  get pull() {
+    let yaw = 0
+    for (const w of this.wheels) yaw += (w.front ? 1 : -1) * w.defect * Math.sign(w.x) * 0.052
+    return -yaw
+  }
+  hit(other, j, p, n, handle) {
     let dv = j / this.s.mass
-    if (dv < 1.15 || this.sim.time - this.lastImpact < 0.08) return
+    if (dv < 0.02) return
+    const local = p.clone().sub(this.pos).applyQuaternion(this.rot.clone().invert())
+    local.y += this.s.com
+    // A contact that barely closes on the normal is a scrape, not a crash.
+    // Judge it by the velocity before the solver removed it.
+    const otherVel = other?.body?.isDynamic?.() ? new V().copy(other.body.linvel()) : new V()
+    const closing = Math.abs(this.prevVel.clone().sub(otherVel).dot(n))
+    if (closing < 1.7 && dv < 3.3) {
+      if (this.sim.time - this.lastScrape > 0.12) {
+        this.lastScrape = this.sim.time
+        this.onScrape?.(local, p, n, other, handle)
+      }
+      return
+    }
+    if (dv < 1.15) return
+    // One collision can report several contact bursts. Merge those that land
+    // close together within a quarter second and keep only the extra energy.
+    const time = this.sim.time
+    if (this.impactAt && time - this.lastImpact < 0.25 && this.impactAt.distanceTo(local) < 1.3) {
+      if (dv <= this.impactDv * 1.12) return
+      const extra = dv - this.impactDv
+      this.impactDv = dv
+      dv = Math.max(1.16, extra)
+    } else if (time - this.lastImpact < 0.08) return
+    else this.impactDv = dv
     const direction = n.clone().applyQuaternion(this.rot.clone().invert())
     if (Math.abs(direction.y) > 0.82 && this.up.y > 0.5) dv *= 0.54
     if (dv < 1.15) return
-    this.lastImpact = this.sim.time
-    const local = p.clone().sub(this.pos).applyQuaternion(this.rot.clone().invert())
-    local.y += this.s.com
+    this.lastImpact = time
+    this.impactAt = local.clone()
+    const { w: W, l: L, h: H } = this.s
     const amount = Math.min(53, (dv - 1.1) * (1.84 + 0.24 * Math.abs(direction.x)))
     this.damage = Math.min(100, this.damage + amount)
+    const end = local.z < -L * 0.3 ? 'front' : local.z > L * 0.3 ? 'rear' : ''
+    const side = local.x < -W * 0.25 ? 'Left' : local.x > W * 0.25 ? 'Right' : ''
+    const zone = local.y > H * 0.8 && !end ? 'roof' : end ? end + side : side ? side.toLowerCase() : 'underside'
+    this.zones[zone] = Math.min(1, (this.zones[zone] || 0) + amount / 45)
+    if (end === 'front' && amount > 5) this.leak = Math.min(1, this.leak + amount / 75)
     for (const w of this.wheels) {
       const d = Math.hypot(w.x - local.x, w.z - local.z)
       if (d < 1.63) w.defect = Math.min(1, w.defect + amount * (1.63 - d) * 0.042)
     }
-    this.onImpact?.(local, p, dv, direction, other)
+    this.onImpact?.(local, p, dv, direction, other, handle, zone)
   }
   read() {
     const b = this.body
@@ -288,6 +347,7 @@ export class Car {
   tick(input) {
     if (input.gas || input.brake) this.hasDriven = true
     this.read()
+    this.prevVel.copy(this.vel)
     const b = this.body,
       s = this.s,
       speed = this.speed,
@@ -297,7 +357,12 @@ export class Car {
     const rotVel = new V().copy(b.angvel())
     const gentle = this.sim.baby
     const want = input.gas - input.brake
-    const braking = want * speed < -0.52 || (input.gas && input.brake)
+    let braking = want * speed < -0.52 || (input.gas && input.brake)
+    // S brakes first. Near a standstill a short, deliberate hold selects reverse.
+    if (want < 0 && this.gear > 0 && !braking) {
+      this.reverseHold = v < 0.6 ? this.reverseHold + dt : 0
+      if (this.reverseHold < 0.28) braking = true
+    } else if (want >= 0) this.reverseHold = 0
     this.braking = !!(braking || input.hand)
     const throttle = !braking && this.damage < 100 ? want : 0
     if (throttle < 0) this.gear = -1
@@ -324,8 +389,12 @@ export class Car {
     )
     const torque =
       s.torque * (this.index === 0 && this.gear > 2 ? 1.36 : 1) * (1 - 0.28 * ((this.rpm - 4420) / 4300) ** 2)
+    if (this.leak > 0) this.coolant = Math.max(0.42, this.coolant - this.leak * dt * (0.006 + this.rpm * 0.0000024))
     let force =
-      ((throttle * torque * ratio() * 0.906) / s.r) * (this.shift > 0 ? 0.23 : 1) * (1 - this.damage * 0.0036)
+      ((throttle * torque * ratio() * 0.906) / s.r) *
+      (this.shift > 0 ? 0.23 : 1) *
+      (1 - this.damage * 0.0036) *
+      (0.5 + 0.5 * this.coolant)
     if (gentle) {
       // Soft throttle, a walking-speed reverse and progressive coasting brake.
       const limit = throttle < 0 ? 5 : 25
@@ -333,10 +402,12 @@ export class Car {
       force = clamp(force, -s.mass * 2.8, s.mass * 4.8)
     } else force *= clamp(((throttle < 0 ? 17 : s.limit) - v) * 0.55, 0, 1)
     const steerMax = s.steer / (1 + (input.hand ? 0.00295 : 0.00365) * v * v)
+    // Winding back across centre is quicker than turning in from straight ahead.
+    const counter = input.steer && this.steer * input.steer < -0.004
     this.steer = damp(
       this.steer,
       input.steer * steerMax * (input.hand ? 1.38 : 1),
-      input.steer ? 7.4 : 11,
+      counter ? 17 : input.steer ? 7.4 : 11,
       dt
     )
     let touching = 0,
@@ -380,7 +451,15 @@ export class Car {
       const vl = pv.dot(fwd),
         vs = pv.dot(lat),
         locked = input.hand && !w.front
-      const limit = Fz * s.grip * (1 - 0.34 * w.defect) * (locked ? 0.48 : 1)
+      // Braking and cornering share one friction budget per tyre. The surface,
+      // standing water and wheel damage scale that budget.
+      const surface = this.sim.surface(hit.collider.handle)
+      w.wet = damp(w.wet, this.sim.wet(p.x, p.z), 9, dt)
+      let mu = s.grip * (surface?.grip ?? 1)
+      if (surface?.loose && this.index === 1) mu *= 1.09
+      mu *= 1 - (surface?.wetLoss ?? 0.27) * w.wet
+      w.surface = surface?.name || 'asphalt'
+      const limit = Fz * mu * (1 - 0.34 * w.defect) * (locked ? 0.48 : 1)
       // Torque bias towards the loaded tyre approximates a limited-slip diff.
       const bias = clamp((Fz / (s.mass * 2.4525) - 1) * 0.52, -0.42, 0.42)
       let fx = force * w.drive * (1 + bias)
@@ -433,7 +512,10 @@ export class Car {
       // Modest stability control. Handbrake disables yaw correction.
       const idealYaw = (Math.tan(this.steer) * speed) / s.wb
       const error = clamp(idealYaw - rotVel.dot(up), -1.8, 1.8)
-      b.applyTorqueImpulse(up.clone().multiplyScalar(error * s.mass * dt * (input.hand ? 0.42 : 3.8)), true)
+      b.applyTorqueImpulse(
+        up.clone().multiplyScalar(error * s.mass * dt * (input.hand ? 0.42 : 3.8) * this.assist),
+        true
+      )
     } else if (this.air > 0.12) {
       b.applyTorqueImpulse(
         axis

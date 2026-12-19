@@ -14,7 +14,7 @@ try {
       console.log(m.text().slice(0, 310))
     }
   })
-  await page.goto('http://127.0.0.1:5183/')
+  await page.goto('http://127.0.0.1:5184/')
   await page.waitForFunction(() => window.stats?.t > 9, null, { timeout: 75000 })
   const snap = async n => page.screenshot({ path: shotPath(n), quality: 95 })
   for (const [id, label] of [

@@ -35,7 +35,7 @@ try {
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(500)
   }
-  await page.goto('http://127.0.0.1:5183/' + (process.env.QUERY || ''))
+  await page.goto('http://127.0.0.1:5184/' + (process.env.QUERY || ''))
   await ready()
   const shot = async label => {
     await page.waitForTimeout(130)

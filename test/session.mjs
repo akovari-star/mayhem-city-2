@@ -15,7 +15,7 @@ try {
     errors.push(e.message)
     console.error(e.stack)
   })
-  await page.goto('http://127.0.0.1:5183/')
+  await page.goto('http://127.0.0.1:5184/')
   await page.waitForFunction(() => window.stats?.t > 6, null, { timeout: 75000 })
   await wait(800)
   await shot('open')

@@ -8,7 +8,7 @@ export function shotPath(name) {
   return join(directory, 'mc-' + name + '.jpg')
 }
 
-function browserBinary() {
+export function browserBinary() {
   if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH
   const expected = chromium.executablePath()
   if (existsSync(expected)) return expected

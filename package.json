@@ -1,13 +1,13 @@
 {
-  "name": "mayhem-city",
-  "version": "1.0.0",
+  "name": "mayhem-city-2",
+  "version": "2.0.0-dev",
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "vite",
     "build": "vite build && node scripts/package.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node test/drive.mjs && node test/routes.mjs && node test/navigation.mjs && node test/patrol.mjs && node test/flow.mjs",
+    "test": "node test/drive.mjs && node test/handling.mjs && node test/ledger.mjs && node test/routes.mjs && node test/navigation.mjs && node test/patrol.mjs && node test/flow.mjs",
     "test:traffic": "node test/flow.mjs --long",
     "test:browser": "node test/session.mjs && node test/world.mjs && node test/tour.mjs && node test/pursuit.mjs && node test/sound.mjs && node test/stress.mjs && node test/shops.mjs && node test/park.mjs && node test/impact.mjs",
     "lint": "eslint src test scripts",
@@ -15,7 +15,11 @@
     "test:baby": "node test/baby.mjs",
     "test:language": "node test/language.mjs",
     "test:release": "node test/release.mjs",
-    "test:performance": "node test/performance.mjs"
+    "test:performance": "node test/performance.mjs",
+    "play": "vite build && node scripts/package.mjs && vite preview",
+    "test:mc2": "node test/market.mjs && node test/replay.mjs",
+    "test:reload": "node test/reload.mjs",
+    "bench": "node test/bench.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",

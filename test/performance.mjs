@@ -8,7 +8,7 @@ try {
     if (m.type() === 'error') console.error(m.text().slice(0, 320))
   })
   page.setDefaultTimeout(75000)
-  await page.goto('http://127.0.0.1:5183/' + (process.env.QUERY || ''))
+  await page.goto('http://127.0.0.1:5184/' + (process.env.QUERY || ''))
   await page.waitForFunction(() => window.stats?.t > 5)
   console.log(
     await page.evaluate(() => ({

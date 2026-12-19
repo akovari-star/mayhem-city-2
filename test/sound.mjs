@@ -11,7 +11,7 @@ try {
   page.on('console', m => {
     if (m.type() === 'error') errors.push(m.text())
   })
-  await page.goto('http://127.0.0.1:5183/')
+  await page.goto('http://127.0.0.1:5184/')
   await page.waitForFunction(() => window.stats?.t > 9, null, { timeout: 75000 })
   const pref = await page.evaluate(() => [game.settings.flashing, game.settings.shake, !!game.audio.ctx])
   assert.deepEqual(pref, [false, false, false])

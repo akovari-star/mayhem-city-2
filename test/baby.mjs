@@ -21,7 +21,7 @@ try {
   }
   const shot = async n => page.screenshot({ path: shotPath('baby' + n), quality: 93 })
   const click = async selector => page.locator(selector).click({ timeout: 8000 })
-  await page.goto('http://127.0.0.1:5183/' + (process.env.QUERY || ''))
+  await page.goto('http://127.0.0.1:5184/' + (process.env.QUERY || ''))
   await ready()
   assert.equal(await page.evaluate(() => window.stats.baby), false)
   await page.evaluate(() => {
@@ -280,7 +280,7 @@ try {
   await page.evaluate(() => localStorage.removeItem('mayhem-city.preferences.v1'))
   await page.goto('about:blank')
   await page.setViewportSize({ width: 1366, height: 820 })
-  await page.goto('http://127.0.0.1:5183/#baba')
+  await page.goto('http://127.0.0.1:5184/#baba')
   await ready()
   assert.equal(await page.evaluate(() => window.stats.baby), true)
   await page.waitForTimeout(620)

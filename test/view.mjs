@@ -15,7 +15,7 @@ try {
       if (msg.type() !== 'log') errors++
     }
   })
-  await page.goto('http://127.0.0.1:5183/' + (process.env.QUERY || ''))
+  await page.goto('http://127.0.0.1:5184/' + (process.env.QUERY || ''))
   await page.waitForFunction(() => window.stats?.t > 5, null, { timeout: 30000 })
   if (process.env.ACTION) await page.evaluate(process.env.ACTION)
   if (process.env.KEY) await page.keyboard.down(process.env.KEY)

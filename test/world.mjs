@@ -16,7 +16,7 @@ try {
     )
       console.log(msg.text().slice(0, 330))
   })
-  await page.goto('http://127.0.0.1:5183/')
+  await page.goto('http://127.0.0.1:5184/')
   await page.waitForFunction(() => window.stats?.t > 9, null, { timeout: 75000 })
   const exec = async (fn, data) => {
     const a = await page.evaluate(fn, data)

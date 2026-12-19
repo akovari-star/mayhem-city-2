@@ -16,7 +16,7 @@ try {
     )
       console.log(msg.text().slice(0, 330))
   })
-  await page.goto('http://127.0.0.1:5183/' + (process.env.QUERY || ''))
+  await page.goto('http://127.0.0.1:5184/' + (process.env.QUERY || ''))
   await page.waitForFunction(() => window.stats?.t > 9, null, { timeout: 75000 })
   // The wheel animation follows distance rather than elapsed time. Steering
   // indicators should stay on their selected side with reduced flashing.

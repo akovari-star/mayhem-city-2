@@ -15,7 +15,7 @@ try {
   await page.addInitScript(() => {
     localStorage.setItem('mayhem-city.preferences.v1', JSON.stringify({ cinematic: true, music: false }))
   })
-  await page.goto('http://127.0.0.1:5183/' + (process.env.QUERY || ''))
+  await page.goto('http://127.0.0.1:5184/' + (process.env.QUERY || ''))
   await page.waitForFunction(() => window.stats?.t > 9, null, { timeout: 75000 })
   assert.deepEqual(
     await page.evaluate(() => {
