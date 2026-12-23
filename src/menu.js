@@ -5,12 +5,7 @@ import { places, district } from './map.js'
 import { units } from './navigation.js'
 import { $, icon } from './hud.js'
 import { t, language, number, pounds, decimal, tagline } from './i18n.js'
-import { briefPanel, resultPanel } from './missions.js'
-// Panel indices stay fixed: 5 is the arrest report, 6 the mission brief and
-// 7 the mission result. The tab bar shows them in the same order everywhere.
-const tabs = ['Pause', 'Garage', 'City map', 'Controls', 'Settings', null, 'Missions']
-const order = [0, 6, 1, 2, 3, 4]
-const tabOf = i => (i === 7 ? 6 : i)
+const tabs = ['Pause', 'Garage', 'City map', 'Controls', 'Settings']
 const bindings = [
   ['Drive & steer', 'W A S D', '↑ ← ↓ →'],
   ['Brake, then reverse', 'S'],
@@ -23,8 +18,6 @@ const bindings = [
   ['Recover to road', 'F'],
   ['Change car', 'V'],
   ['City map', 'M'],
-  ['Missions', 'J'],
-  ['Retry mission', 'Backspace'],
   ['Replay', 'T'],
   ['Slow motion', 'Q'],
   ['Developer overlay', 'F2'],
@@ -172,22 +165,8 @@ export class Menu {
           g.restart()
           this.close()
           break
-        case 'mission':
-          g.startMission()
-          break
-        case 'retry':
-          g.mission?.retry()
-          break
-        case 'leave':
-          g.mission?.exit()
-          this.close()
-          break
         case 'replay':
           g.replay?.open()
-          break
-        case 'freshSave':
-          g.progress.startFresh()
-          this.open(6)
           break
       }
     })
@@ -220,11 +199,9 @@ export class Menu {
     const nav = $('#overlay nav')
     nav.hidden = i === 5
     nav.innerHTML =
-      order
-        .filter(k => !(g.settings.baby && k === 6))
-        .map(
-          k =>
-            '<button data-tab="' + k + '" class="' + (k === tabOf(i) ? 'active' : '') + '">' + t(tabs[k]) + '</button>'
+      tabs.map(
+          (title,k) =>
+            '<button data-tab="' + k + '" class="' + (k === i ? 'active' : '') + '">' + t(title) + '</button>'
         )
         .join('') +
       '<button id="close" data-do="resume">' +
@@ -245,8 +222,7 @@ export class Menu {
       }
       el.innerHTML = `<div class="split"><div><div class="eyebrow">MAYHEM CITY 2 &nbsp; / &nbsp; ${t(zone.name)}</div>
    <h1>${t('Tea break.')}</h1><p>${t(tagline)}</p>
-   <div class="actions">${button(icon('play') + ' ' + t('Resume'), 'resume', true)}${g.mission?.active ? button('Retry mission', 'retry') : ''}${g.replay?.ready ? button('Watch replay', 'replay') : ''}${button('Recover', 'recover')}${button('Repair', 'repair')}</div>
-   <button class="baby-button mission-button" data-tab="6">${icon('star')}<span><strong>${t('Domino')}</strong><small>${t('A chain reaction in the market. Bronze, silver or gold.')}</small></span>${icon('right')}</button>
+   <div class="actions">${button(icon('play') + ' ' + t('Resume'), 'resume', true)}${g.replay?.ready ? button('Watch replay', 'replay') : ''}${button('Recover', 'recover')}${button('Repair', 'repair')}</div>
    <button class="baby-button" data-setting="baby">${icon('star')}<span><strong>${t('Baby mode')}</strong><small>${t('Slower cars, safe pedestrians and a star hunt.')}</small></span>${icon('right')}</button>
    </div><div><h2>${t('Damage report')}</h2>
    ${claim(g, row)}
@@ -285,7 +261,7 @@ export class Menu {
         this.select(j)
       }
     } else if (i === 3) {
-      el.innerHTML = `<div class="split"><div><div class="eyebrow">${t(baby ? 'Baby mode' : 'The Highway Code')}</div><h1>${t('Controls')}</h1><p>${t(baby ? 'Drive through the golden stars!' : 'Explore freely. Take a jump, clip a fruit stall or find out what the council paid for those traffic lights.')}</p><p>${t(baby ? 'Take your time. People hop aside and nobody chases you. Let go of the accelerator to slow down. Pick Repair to fix your car.' : 'One star is a warning. At two, a patrol heads your way. Ten stars means six units. Drive legally to lose stars or get out of sight. Stay boxed in for four seconds and you’ll meet the magistrate.')}</p></div><div>${bindingsList(baby ? bindings.filter(([label]) => label !== 'Handbrake') : bindings)}</div></div>`
+      el.innerHTML = `<div class="split"><div><div class="eyebrow">${t(baby ? 'Baby mode' : 'The Highway Code')}</div><h1>${t('Controls')}</h1><p>${t(baby ? 'Drive through the golden stars!' : 'Explore freely. Take a jump, clip a fruit stall or find out what the council paid for those traffic lights.')}</p><p>${t(baby ? 'Take your time. People hop aside and nobody chases you. Let go of the accelerator to slow down. Pick Repair to fix your car.' : 'One star is a warning. At two, a patrol heads your way. Ten stars means six units. Drive legally to lose stars or get out of sight. You’re caught after four seconds boxed in, or eight stopped beside a single patrol.')}</p></div><div>${bindingsList(baby ? bindings.filter(([label]) => label !== 'Handbrake') : bindings)}</div></div>`
     } else if (i === 4) {
       const settings = [
         ['language', 'Language', language === 'hu' ? 'Magyar' : 'English'],
@@ -310,10 +286,6 @@ export class Menu {
             ]),
       ]
       el.innerHTML = `<div class="split"><div><div class="eyebrow">${g.stage.renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'} • Rapier 3D</div><h1>${t('Settings')}</h1><p>${t('Preferences are saved in this browser.')}</p><p>${t('In Baby mode, cars drive more slowly and people hop aside. Cars can still get dented and street furniture can topple. Collect stars without penalties or chases.')}</p></div><div>${settings.map(([k, title, val]) => `<button class="setting row" data-setting="${k}" ${k === 'baby' ? 'aria-pressed="' + baby + '"' : ''}><span>${t(title)}</span><span>${t(val || (g.settings[k] ? 'On' : 'Off'))}</span></button>`).join('')}</div></div>`
-    } else if (i === 6) {
-      el.innerHTML = briefPanel(g, button, row, icon)
-    } else if (i === 7) {
-      el.innerHTML = resultPanel(g, button, row, icon)
     } else {
       el.innerHTML = `<div class="split"><div><div class="eyebrow">${t('Mayhem City Police • Arrest report')}</div><h1>${language === 'hu' ? 'El' : 'Nick'}<span style="color:var(--yellow)">${language === 'hu' ? 'kaptak.' : 'ed.'}</span></h1>
    <p>${t(g.outcome)}</p><div class="actions">${button('Back to the city', 'restart', true)}</div></div><div><h2>${t('Exhibit A')}</h2>

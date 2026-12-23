@@ -8,11 +8,11 @@ await page.goto('http://127.0.0.1:5184/')
 await page.waitForFunction(() => window.stats?.t > 5 && window.game, null, { timeout: 60000 })
 await page.evaluate(() => {
   const g = window.game
-  g.startMission()
+  g.transport({x:34,z:67,y:3.2,yaw:0})
   window.__log = []
   window.__pos = []
   const orig = g.props.hit.bind(g.props)
-  g.props.hit = (it, o, j, pt) => { if (it.market) window.__log.push([+(g.sim.time - g.sim.clock).toFixed(2), it.type, o?.kind, +j.toFixed(1), +g.car.kph.toFixed(0), it.broken]); orig(it, o, j, pt) }
+  g.props.hit = (it, o, j, pt) => { if (it.market) window.__log.push([+(g.sim.time - window.__start).toFixed(2), it.type, o?.kind, +j.toFixed(1), +g.car.kph.toFixed(0), it.broken]); orig(it, o, j, pt) }
   const start = (window.__start = g.sim.time)
   let next = 0
   g.pilot = game => {

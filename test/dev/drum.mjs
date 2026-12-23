@@ -10,7 +10,7 @@ await page.goto('http://127.0.0.1:5184/')
 await page.waitForFunction(() => window.stats?.t > 5 && window.game, null, { timeout: 60000 })
 await page.evaluate(route => {
   const g = window.game
-  g.startMission()
+  g.transport({x:34,z:67,y:3.2,yaw:0})
   const start = g.sim.time
   const drum = g.city.market.items.find(it => it.type === 'drum')
   window.__path = []
@@ -31,7 +31,7 @@ await page.evaluate(route => {
     }
   }
 }, route)
-await page.waitForFunction(() => window.game.mission.state === 'done' || window.__path.length > 40, null, { timeout: 60000 })
+await page.waitForFunction(() => window.__path.length > 40, null, { timeout: 60000 })
 console.log((await page.evaluate(() => window.__path)).map(r => r.join(' ')).join('\n'))
 console.log((await page.evaluate(() => window.__hits)).map(r => r.join(' ')).join('\n'))
 await browser.close()

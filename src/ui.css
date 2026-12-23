@@ -1383,94 +1383,6 @@ html:lang(hu) #overlay h1.hunt {
   }
 }
 
-/* MAYHEM CITY 2: mission strip, result and brief. */
-#mission {
-  position: absolute;
-  top: calc(var(--margin) + 4px);
-  left: 50%;
-  transform: translateX(-50%) scale(var(--s));
-  transform-origin: top center;
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  background: #12162299;
-  border-top: 3px solid var(--yellow);
-  padding: 6px 20px 8px;
-  border-radius: 0 0 4px 4px;
-  pointer-events: none;
-  text-align: center;
-}
-#mission[hidden] {
-  display: none;
-}
-#mission small {
-  font: 800 italic 15px/1 var(--cond);
-  color: var(--yellow);
-  letter-spacing: 0.12em;
-}
-#mission strong {
-  font: 900 italic 27px/1.05 Barlow;
-  text-transform: uppercase;
-}
-#mission span {
-  font: 700 italic 14px/1.2 var(--cond);
-  opacity: 0.85;
-  letter-spacing: 0.03em;
-}
-#overlay h1.medal.gold {
-  color: #ffd21a;
-}
-#overlay h1.medal.silver {
-  color: #dfe6ee;
-}
-#overlay h1.medal.bronze {
-  color: #e39a5c;
-}
-#overlay h1.medal.none {
-  color: #ffffffc0;
-}
-#overlay p.record {
-  color: var(--yellow);
-  font-weight: 800;
-}
-#overlay p.warning {
-  border-left: 4px solid #ff7b13;
-  padding-left: 12px;
-  font-size: 15px;
-}
-#overlay p.keys {
-  font-size: 14px;
-  opacity: 0.8;
-}
-ol.chain {
-  list-style: none;
-  padding: 0;
-  margin: 8px 0 14px;
-  max-height: 34vh;
-  overflow: auto;
-}
-ol.chain li {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 5px 0;
-  border-bottom: 1px solid #dfe7ff1a;
-  font: 600 clamp(14px, 1.3vw, 17px) Barlow;
-}
-ol.chain li b {
-  color: var(--yellow);
-  min-width: 24px;
-}
-ol.chain li small {
-  margin-left: auto;
-  opacity: 0.7;
-  font-style: italic;
-  text-align: right;
-}
-.mission-button {
-  margin-top: 18px;
-}
-
 /* Replay */
 #replay {
   position: fixed;
@@ -1651,13 +1563,6 @@ canvas.dashcam {
   max-height: 30vh;
   overflow: auto;
 }
-/* The mission strip owns the top centre; banners move below it. */
-.in-mission #event,
-.in-mission #report,
-.in-mission #callout {
-  top: calc(var(--margin) + 4px + 104px * var(--s));
-}
-/* Six tabs do not fit one row on the narrowest phones: wrap, same order. */
 @media (max-width: 420px) {
   #overlay nav {
     flex-wrap: wrap;

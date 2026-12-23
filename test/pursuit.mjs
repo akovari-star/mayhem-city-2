@@ -190,6 +190,30 @@ try {
   })
   console.log(escape)
   assert.ok(escape.met && escape.escaped && escape.tier === 0)
+  // Fresh fleet, nothing staged near the car. A driver who never leaves
+  // the reported location must not escape while patrols are in transit.
+  await page.reload()
+  await page.waitForFunction(() => window.stats?.t > 9, null, { timeout: 75000 })
+  const stop = await page.evaluate(() => {
+    const g = game, start = g.sim.time
+    for (let i = 0; i < 42; i++) g.charge(850, 'Test', '')
+    let maxEscape = 0
+    for (let i = 0; i < 6000 && !g.paused; i++) {
+      if (i % 8 === 0) {
+        g.city.update(g.car.pos)
+        g.props.update(g.car.pos, 0.08)
+        g.fx.update(0.08, g.car.pos, g.city.near)
+      }
+      g.step()
+      maxEscape = Math.max(maxEscape, g.escape)
+    }
+    return { elapsed: g.sim.time - start, report: g.menu.index, arrest: g.arrest, maxEscape }
+  })
+  console.log(stop)
+  assert.equal(stop.maxEscape, 0)
+  assert.ok(stop.report === 5 && stop.arrest >= 4 && stop.elapsed > 7)
+  await page.keyboard.press('Enter')
+  assert.ok(await page.evaluate(() => !game.paused && !game.tier && !game.arrest))
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

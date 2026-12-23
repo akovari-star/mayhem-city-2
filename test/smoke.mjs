@@ -47,27 +47,5 @@ if (view === 'market') {
   })
   console.log(JSON.stringify(info))
 }
-if (view === 'mission') {
-  await page.evaluate(() => {
-    const g = window.game
-    g.startMission()
-    const start = g.sim.time
-    g.pilot = game => {
-      const t = game.sim.time - start
-      game.keys = { KeyW: t < 0.5 || (t > 0.85 && t < 1.7), KeyA: t >= 0.5 && t < 0.85, KeyS: t > 2.4 }
-    }
-  })
-  await page.waitForFunction(() => window.game.mission.state === 'chain' && window.game.sim.time - window.game.mission.chainT > 1.6, null, { timeout: 30000 })
-  await page.screenshot({ path: shotPath('smoke-mission'), type: 'jpeg', quality: 85 })
-  await page.evaluate(() => {
-    window.game.pilot = null
-    window.game.menu.open(6)
-  })
-  await page.waitForTimeout(400)
-  await page.screenshot({ path: shotPath('smoke-brief'), type: 'jpeg', quality: 85 })
-  await page.evaluate(() => window.game.menu.open(0))
-  await page.waitForTimeout(400)
-  await page.screenshot({ path: shotPath('smoke-pause'), type: 'jpeg', quality: 85 })
-}
 console.log(errors.length ? errors.slice(0, 30).join('\n') : 'No console errors')
 await browser.close()

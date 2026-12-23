@@ -5,7 +5,19 @@
 // field is copied first and put back when the replay closes.
 import { V, Q, clamp } from './sim.js'
 import { MARKET } from './market.js'
-import { vehicleLabels } from './missions.js'
+const vehicleLabels = {
+  sedan: 'Saloon',
+  estate: 'Estate car',
+  taxi: 'Taxi',
+  van: 'Van',
+  truck: 'Lorry',
+  bus: 'Bus',
+  police: 'Police car',
+  motor: 'Motorbike',
+  bike: 'Bicycle',
+  scooter: 'Scooter',
+}
+
 import { t, decimal } from './i18n.js'
 import { $ } from './hud.js'
 
@@ -31,7 +43,6 @@ export class Replay {
     this.frames = []
     this.bursts = []
     this.notes = []
-    this.flags = {}
     this.count = 0
     this.active = false
     this.captions = true
@@ -60,15 +71,6 @@ export class Replay {
     for (const f of this.frames)
       n += f.player.byteLength + f.cars.byteLength + f.props.byteLength + f.itemPose.byteLength + f.itemRefs.length * 8 + 64
     return n + this.bursts.length * 64
-  }
-  clear() {
-    this.frames = []
-    this.bursts = []
-    this.notes = []
-    this.flags = {}
-  }
-  flag(name, at) {
-    this.flags[name] = at
   }
   // Ledger events and hard impacts for the timeline markers.
   mark(e) {
@@ -134,16 +136,12 @@ export class Replay {
       t1 = this.frames.at(-1).t
     const inside = n => n.t >= t0 && n.t <= t1
     const notes = this.notes.filter(inside)
-    let first = this.flags.first
-    if (!(first >= t0)) first = notes.find(n => n.root === 'player')?.t
+    const first = notes.find(n => n.root === 'player')?.t
     let biggest = null
     for (const n of notes) if (n.dv && (!biggest || n.dv > biggest.dv)) biggest = n
     if (!biggest) for (const n of notes) if (n.billed && (!biggest || n.billed > biggest.billed)) biggest = n
-    let end = this.flags.end
-    if (!(end >= t0 && end <= t1)) {
-      const chain = notes.find(n => n.t === first)?.chain
-      end = chain !== undefined ? notes.filter(n => n.chain === chain).at(-1)?.t : notes.at(-1)?.t
-    }
+    const chain = notes.find(n => n.t === first)?.chain
+    const end = chain !== undefined ? notes.filter(n => n.chain === chain).at(-1)?.t : notes.at(-1)?.t
     return { first: first >= t0 ? first : null, biggest: biggest?.t ?? null, end: end >= t0 ? end : null }
   }
   open() {

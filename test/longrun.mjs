@@ -1,5 +1,4 @@
-// Long run on the offline release file: drives, crashes, runs the Domino
-// mission and opens replays for MINUTES (default 10), sampling every 30 s.
+// Long run on the offline release file: drives, crashes, opens replays for MINUTES (default 10), sampling every 30 s.
 //   npm run build && node test/longrun.mjs
 import { chromium } from 'playwright'
 import { resolve } from 'node:path'
@@ -39,29 +38,10 @@ let round = 0
 while (Date.now() - start < minutes * 60000) {
   await page.waitForTimeout(30000)
   round++
-  // Every second sample: a Domino attempt and a replay, then back to driving.
   if (round % 2 === 0) {
-    await page.evaluate(() => {
-      const g = window.game
-      const drive = g.pilot
-      g.__drive = drive
-      g.startMission()
-      const s = g.sim.time
-      g.pilot = game => {
-        const t = game.sim.time - s
-        game.keys = { KeyW: t < 0.5 || t > 0.85, KeyA: t >= 0.5 && t <= 0.85 }
-      }
-    })
-    await page.waitForFunction(() => window.game.mission.state === 'done', null, { timeout: 60000 })
     await page.evaluate(() => window.game.replay.open())
     await page.waitForTimeout(3000)
-    await page.evaluate(() => {
-      const g = window.game
-      g.replay.close()
-      g.mission.exit()
-      g.menu.close()
-      g.pilot = g.__drive
-    })
+    await page.evaluate(() => window.game.replay.close())
   }
   const s = await page.evaluate(() => {
     const g = window.game

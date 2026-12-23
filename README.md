@@ -2,108 +2,47 @@
 
 *A KRESZ csak ajánlás.* · [English below](#english)
 
-A második rész a MAYHEM CITY saját, külön mappában és saját git-tárolóban élő folytatása. Az első rész (`../10-stars/`) változatlan.
+A játékhoz nyisd meg a **MAYHEM CITY 2.html** fájlt. Internetkapcsolat nélkül is működik. A nyelvet a jobb felső sarokban válthatod.
 
-![Dominó a piacon](docs/screenshots/smoke-mission.jpg)
+![Esti üldözés](docs/screenshots/shot-night-pursuit.jpg)
 
-## Indítás
+## Vezetés
 
-Fejlesztői szerver (Node 22, a függőségek a `node_modules` mappában vannak):
+- A **WASD** és a nyílbillentyűk irányítják az autót. Az **S** fékez, álló helyzetben nyomva tartva tolat.
+- Drifthez fordulj be, majd rántsd be a kéziféket a **Szóközzel**. A kigyorsításhoz engedd vissza a kormányt, és adj gázt a **W**-vel. Lenyomott kéziféknél is van hajtás. A kéziféket elengedve több tapadást kapsz. Hátracsúszáskor a gáz előremenetbe kapcsol.
+- **R** javítás, **F** vissza az útra, **V** garázs, **M** térkép, **H** duda. **C** kameraváltás, **X** hátranézés, egérhúzással körülnézés. **L** megvilágítás, **B** hang, **Esc** szünet.
+- **T** visszajátszás, közben **C** kamera, **1/2/3** sebesség, **←/→** léptetés. **Q** lassítás üldözésen kívül, **F2** teljesítményadatok.
+- A baba módban lassabban gyorsulsz, a gyalogosok félreugranak, és a rendőrök nem üldöznek. Az autók sérülhetnek, a tárgyakat fel lehet dönteni.
 
-```bash
-cd "mayhem-city-2"
-npm run dev
-```
+## Üldözés
 
-Majd: **http://127.0.0.1:5184/**. A port foglalt állapotban nem vált csendben másikra.
+Az első csillag figyelmeztetés. Két csillagtól a városban járőröző autók indulnak utánad, tíznél akár hatan. A rendőrök a forgalmat a szabad szembesávban is kikerülhetik. Ha beszorítanak, négy másodperced van kitörni. Egy közeli járőr is elfoghat, ha nyolc másodpercig állva maradsz. A szabályos vezetés csökkenti a körözést. A meneküléshez távolodj el attól a helytől, ahol utoljára láttak, és maradj látótávolságon kívül.
 
-Offline, egyetlen fájlos változat:
+## Fejlesztés
 
-```bash
-npm run build
-```
+A projekt könyvtárában Node.js 22-vel, friss telepítéskor az `npm ci` után az `npm run dev` indítja a fejlesztői szervert a http://127.0.0.1:5184/ címen. Az `npm run build` újraépíti az önálló HTML-fájlt és a `dist` könyvtárat.
 
-Ez a `MAYHEM CITY 2.html` fájlt írja a projekt gyökerébe; fiók, szerver és internet nélkül, dupla kattintással indul. Az `npm run play` ugyanezt építi, majd a http://127.0.0.1:5186/ címen kiszolgálja.
+| Parancs | Ellenőrzés |
+| --- | --- |
+| `npm run lint` | Forráskód |
+| `npm test` | Járműfizika, drift, hátracsúszás, károk, útvonalak, forgalom, rendőrök |
+| `npm run test:release` | Offline változat, WebGPU, WebGL és érintés |
+| `npm run test:mc2` | Visszajátszás szabad vezetés közben |
+| `node test/pursuit.mjs`, `node test/world.mjs` | Üldözés, elfogás, menekülés és városi események |
+| `npm run test:baby`, `npm run test:language` | Baba mód és nyelvváltás |
 
-Az első rész: `../10-stars/MAYHEM CITY.html` (vagy abban a mappában `npm run dev`, ha a saját szervere épp nem fut).
+A böngészős próbákhoz Playwright Chromium szükséges. A kiadási teszt az önálló fájlt nyitja meg, a többi böngészős próbához fusson a fejlesztői szerver.
 
-## Egyperces kipróbálás
+## English
 
-1. Az oldal betöltése után nyomd meg a **J** gombot (vagy **Esc → Dominó**), majd **Enter**.
-2. A Vandal V8 a piaci utca tetején áll. Nyomd a **W**-t fél másodpercig, aztán egy pillanatra **W+A**-t: a kocsi a gazdátlan kézikocsinak megy, ami legurul a standok közé.
-3. A lánc a képernyő tetején számol. A végén eredménylap jön: érem, a lánc sorrendben, ki mit lökött, a számla.
-4. **T** – visszajátszás. **C** vált kamerát (autó mögül, rendőrautó, fedélzeti kamera, térfigyelő, szabad), **1/2/3** a sebesség, **←/→** léptet.
-5. **Backspace** – újra ugyanabból a forgalmi helyzetből.
+*Traffic laws are merely suggestions.*
 
-## Billentyűk
+Open **MAYHEM CITY 2.html** to play offline. Choose **EN** at the top right.
 
-Az első rész összes gombja ugyanott maradt (WASD/nyilak, Szóköz kézifék, H duda, C kamera, X hátranézés, egérhúzás körülnézés, R javítás, F vissza az útra, V garázs, M térkép, L megvilágítás, B hang, Esc szünet). Új gombok:
+Drive with **WASD** or the arrow keys. Hold **S** to brake and then reverse. Turn and tap **Space** to start a drift. Straighten the wheels and press **W** to power out. Release the handbrake for more grip. Forward throttle also catches a backwards slide.
 
-| Gomb | Mit csinál |
-|---|---|
-| J | Feladatok lap (Dominó eligazítás) |
-| Enter | Feladat indítása az eligazításon |
-| Backspace | Feladat újra, ugyanabból a kiinduló állapotból |
-| T | Visszajátszás (szünetből és az eredménylapról is) |
-| Q | Lassítás: legfeljebb 5 s, utána 20 s töltődés; üldözés közben nem megy |
-| F2 | Fejlesztői nézet: FPS, képidő-medián/p95/p99, fizika és MI ideje, testek, erőesemények, forgalom, rajzolási hívások, visszajátszás memóriája |
+**R** repairs the car, **F** returns it to the road, **V** opens the garage and **M** opens the map. **H** sounds the horn. Press **C** to change views, hold **X** to look back, or drag to look around. **L** changes lighting, **B** toggles sound and **Esc** pauses. **T** opens replay with **C** for cameras, **1/2/3** for speed and **←/→** to step. **Q** slows time outside pursuits. **F2** shows performance data.
 
-A Beállítások lapon: menetstabilizáló (teljes / sport / ki), lassítás be/ki, fejlesztői nézet.
+One star is a warning. At two stars a patrol sets off, rising to six units at ten stars. Officers can use an empty oncoming lane to pass queues. You have four seconds to break out of a cordon. A single nearby officer can arrest you if you stay put for eight seconds. Drive legally to lose stars or get away from the last sighting and stay out of view. In Baby mode, acceleration is gentler, pedestrians jump aside and police leave you alone. Vehicles and street furniture still take damage.
 
-## Dominó szabályai
-
-- Kocsi: Vandal V8, rajt a piaci utca tetején. A rendőrség máshol van dolga; a feladat alatt nem nő a körözés.
-- 30 s alatt kell az első érvényes ütközés. Csak az számít, amit az első ütközés elindít; a későbbi saját ütközéseid új történetet kezdenek.
-- A lánc véget ér 4 s csend után (ha valami láncbeli még mozog, legfeljebb +2 s), vagy 20 s után.
-- Bronz 3, ezüst 5, arany 8 különböző tárgy. Egy láda narancs és a szétguruló narancsai egy tárgynak számítanak.
-- A számla és a pontszám külön mérték: a számla csak az újonnan elveszett értéket számolja, a pont szorzója 4 s-os ablakban nő, legfeljebb ×8.
-- A rekord verziózott mentésben van (`mayhem-city-2.progress`). Olvashatatlan vagy újabb verziójú mentést a játék nem ír felül; a Feladatok lapon kérhetsz új haladást, ilyenkor a régi biztonsági másolatba kerül.
-
-## Tesztek
-
-```bash
-npm test            # fizika, kezelhetőség, főkönyv, útvonalak, járőrök, forgalom (böngésző nélkül)
-npm run test:mc2    # Dominó útvonalak, újrapróbálás azonossága, visszajátszás (fejlesztői szerver kell)
-npm run bench       # összehasonlítható képidő-mérés: 1920×1080, alapértelmezett minőség
-node test/shots.mjs # sérült autó, éjszakai üldözés, fejlesztői nézet képei
-```
-
----
-
-<a id="english"></a>
-# MAYHEM CITY 2 — The insurer calls back
-
-*Traffic laws are merely suggestions.* The game starts in Hungarian; press **EN** at the top right for English.
-
-Part 2 lives in its own folder with its own git repository. Part 1 (`../10-stars/`) is unchanged.
-
-## Launch
-
-```bash
-cd "mayhem-city-2"
-npm run dev
-```
-
-Then open **http://127.0.0.1:5184/**. For the offline single file, `npm run build` writes `MAYHEM CITY 2.html`; `npm run play` builds it and serves it on http://127.0.0.1:5186/. Part 1 is `../10-stars/MAYHEM CITY.html`.
-
-## One-minute try-out
-
-1. Press **J** (or **Esc → Domino**), then **Enter**.
-2. Hold **W** for half a second, then tap **W+A**: the Vandal V8 sends the market trolley rolling down between the stalls.
-3. Watch the chain counter at the top. The result screen lists the medal, the chain in order with each direct cause, and the bill.
-4. **T** opens the replay. **C** changes camera (behind the car, police car, dashcam, CCTV, free), **1/2/3** sets 0.25/0.5/1×, **←/→** steps.
-5. **Backspace** retries from the same traffic start.
-
-## New keys
-
-J missions · Enter start mission · Backspace retry · T replay · Q slow motion (up to 5 s, 20 s recharge, not in a pursuit) · F2 developer overlay. All part 1 keys are unchanged.
-
-## Domino rules
-
-Vandal V8 from the top of the market lane; police are busy elsewhere. First valid hit within 30 s; only what your first hit sets off counts. The chain ends after 4 s of quiet (up to 2 s more while a linked object is still moving) or at 20 s. Bronze 3, silver 5, gold 8 distinct objects; a crate of oranges and its oranges count once. Bill and score are separate: the bill counts only newly lost value; the combo multiplier grows within a 4 s window, capped at ×8. Records use a versioned save; an unreadable or newer save is never overwritten automatically.
-
-## Tests
-
-`npm test` (headless physics and rules), `npm run test:mc2` (Domino routes, retry determinism, replay; needs the dev server), `npm run bench` (comparable frame times), `node test/shots.mjs` (report screenshots).
-
-Part 1 documentation: [docs/README-part1.md](docs/README-part1.md) · [docs/README-part1.hu.md](docs/README-part1.hu.md).
+Use Node.js 22 and run `npm ci` on a fresh checkout. Run `npm run dev` for http://127.0.0.1:5184/ and `npm run build` to rebuild the offline game. Run `npm test` for physics and simulation, `npm run test:release` for the offline build and `npm run test:mc2` for replay with the development server running. Browser tests use Playwright Chromium.

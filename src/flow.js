@@ -60,11 +60,6 @@ const roadState = () => ({ cars: [], load: 0, waiting: 0, wreck: false, delay: 0
 
 export class Flow {
   constructor() {
-    this.times = null
-    this.reset()
-  }
-  // Fresh queues, route tables and the original seed.
-  reset() {
     this.random = random(81047)
     this.roads = streets.map(roadState)
     this.junctions = nodes.map(() => [])

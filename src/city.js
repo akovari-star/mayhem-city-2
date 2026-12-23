@@ -155,7 +155,7 @@ export class City {
     }
   }
   prop(block, type, x, z, yaw = 0, opt = {}) {
-    // A stable identity, so events, replays and missions can refer to it.
+    // A stable identity, so events and replays can refer to it.
     const pt = { type, x, z, yaw, q: upYaw(yaw), y: 0.11, block, lid: 'prop:' + this.props.length, ...opt }
     block.props.push(pt)
     this.props.push(pt)

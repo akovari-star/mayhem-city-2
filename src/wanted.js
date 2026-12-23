@@ -66,3 +66,30 @@ export function coolOff(score, seconds, behaviour, lost, stoppedUnderGuard, h) {
   const rate = behaviour === 'clean' ? 0.115 : behaviour === 'stopped' && seconds > 7 ? 0.051 : 0
   return Math.max(0, score - h * Math.max(rate, lost ? 0.068 : seconds > 16 && score <= 1 ? 0.028 : 0))
 }
+
+// Progress is measured in seconds of a full cordon. A single patrol can
+// complete a traffic stop, but only if the driver stays put twice as long.
+export function arrestRate(car, cops) {
+  if (car.kph > 7) return 0
+  let stopped = false
+  for (let i = 0; i < cops.length; i++) {
+    const a = cops[i]
+    if (a.crash || !a.sight || a.speed > 4 || Math.abs(a.y - car.pos.y) > 2.2) continue
+    const x = a.x - car.pos.x,
+      z = a.z - car.pos.z
+    const range = Math.hypot(x, z)
+    if (range > 12) continue
+    if (range <= 10 && a.speed < 1.6 && car.kph < 2) stopped = true
+    for (let j = 0; j < i; j++) {
+      const b = cops[j]
+      if (b.crash || !b.sight || b.speed > 4 || Math.abs(b.y - car.pos.y) > 2.2) continue
+      const bx = b.x - car.pos.x,
+        bz = b.z - car.pos.z
+      const dist = Math.hypot(bx, bz)
+      if (dist > 12) continue
+      // An L-shaped roadblock also counts. Two cars queued behind do not.
+      if (x * bx + z * bz < 0.26 * range * dist || car.damage >= 100 || car.up.y < 0.3) return 1
+    }
+  }
+  return stopped ? 0.5 : 0
+}

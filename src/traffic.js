@@ -15,6 +15,7 @@ import {
   roadFor,
   remaining,
   reportAt,
+  predict,
   routeCost,
   exitFor,
   laneExits,
@@ -49,8 +50,7 @@ const kinds = [
   'estate',
 ]
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
-// Reseeded when a mission restarts, so every retry meets the same traffic.
-let r = random(193)
+const r = random(193)
 const bucket = it => Math.floor(it.x / 52) + 64 * Math.floor(it.z / 52)
 const flyHeight = x => clamp(Math.min(x + 400, 300 - x) * 0.069, 0, 6.9)
 function make(type, dir, road, alongPos, outer = false, col) {
@@ -117,27 +117,6 @@ export class Traffic {
     this.obstacles = []
     this.populate()
     this.limit({ x: 2, z: 34 })
-  }
-  // Put every vehicle back where the city starts, with the same seed, so a
-  // retried mission meets identical traffic. The signal clock is reset by
-  // the caller through sim.clock.
-  reset(pos) {
-    for (const o of this.vehicles) this.deactivate(o)
-    r = random(193)
-    this.flow.reset()
-    this.vehicles = []
-    this.patrols = []
-    this.cells = new Map()
-    this.tick = 0
-    this.inSight = false
-    this.all = []
-    this.cops = []
-    this.serial = 0
-    this.next = 0
-    this.lastKnown = null
-    this.obstacles = []
-    this.populate()
-    this.limit(pos)
   }
   populate() {
     for (const [type, dir, road, u, outer, col, speed] of [
@@ -360,18 +339,20 @@ export class Traffic {
   report(car, tier) {
     if (tier < 2) return
     if (!this.lastKnown) this.next = 5.5 - 0.25 * tier
-    this.lastKnown = reportAt(car)
+    this.observedAt = this.sim.time
+    this.goal = this.lastKnown = reportAt(car)
   }
   release(it) {
     it.cop = it.sight = false
     it.observation = null
     it.role = null
+    it.pass = null
     if (!it.turn && !it.crossing) it.plan = null
   }
   standDown() {
     for (const o of this.cops) this.release(o)
     this.cops = []
-    this.lastKnown = null
+    this.goal = this.lastKnown = null
     this.inSight = false
   }
   sees(it, p, tier) {
@@ -410,28 +391,105 @@ export class Traffic {
         o.sight = this.sees(o, player, tier)
         if (o.sight) this.inSight = true
       }
-      if (this.inSight) this.lastKnown = reportAt(player)
+      // A passing patrol can radio in a sighting even if dispatch has
+      // already assigned all pursuit slots. No reports through buildings.
+      if (
+        !this.inSight &&
+        this.cops.length &&
+        this.patrols.some(o => !o.cop && !o.crash && dist(o, player.pos) < 55 && this.sees(o, player, tier))
+      )
+        this.inSight = true
+      if (this.inSight) this.report(player, tier)
+      else this.goal = predict(this.lastKnown, this.sim.time - this.observedAt)
     }
-    if (searching || this.next > 0 || this.cops.length >= n) return
-    const crossing = tier >= 4 && this.cops.length % 2 === 1
+    if (searching || this.next > 0) return
+    // Reassign a distant or gridlocked unit only for a substantial improvement.
+    // The relieved patrol continues driving from its actual position.
+    let relief = null
+    if (this.cops.length >= n) {
+      this.next = 2.5
+      for (const o of this.cops) {
+        if (o.sight || (o.wait < 3 && dist(o, this.lastKnown) < 95)) continue
+        if (!relief || dist(o, this.lastKnown) > dist(relief, this.lastKnown)) relief = o
+      }
+      if (!relief) return
+    }
+    const crossing = relief
+      ? relief.role === 'cross'
+      : tier >= 4 && this.cops.filter(o => o.role === 'tail').length > this.cops.length / 2
     let best = Infinity,
       chosen
     for (const it of this.patrols) {
       if (it.cop || it.crash) continue
-      const cost = routeCost(it, this.lastKnown, crossing)
+      const cost = routeCost(it, this.goal, crossing) + Math.min(it.wait, 4) * 10
       if (cost < best) {
         best = cost
         chosen = it
       }
     }
-    this.next = 6.9 - tier * 0.42
     if (!chosen) return
+    if (relief) {
+      if (best + 65 >= routeCost(relief, this.goal, crossing) + Math.min(relief.wait, 6) * 16) return
+      this.cops.splice(this.cops.indexOf(relief), 1)
+      this.release(relief)
+    }
+    this.next = 6.9 - tier * 0.42
     chosen.cop = true
     chosen.role = crossing ? 'cross' : 'tail'
     chosen.crossed = false
-    chosen.panic = 0
-    if (!chosen.turn && remaining(chosen) > 21) chosen.plan = null
+    chosen.panic = chosen.change = 0
+    if (!chosen.turn && !chosen.crossing && remaining(chosen) > 14) chosen.plan = null
     this.cops.push(chosen)
+  }
+  // Temporarily use the adjacent opposing lane to clear a queue. Retain the
+  // road edge and merge back before the next junction. No blind passes.
+  bypass(it, player, leader, tier) {
+    const d = it.dir,
+      edge = it.edge,
+      reach = remaining(it)
+    if (
+      it.turn ||
+      it.crossing ||
+      edge.coast ||
+      edge.fly ||
+      it.outer ||
+      it.change > 0 ||
+      reach < 16 ||
+      (it.pass && it.pass.edge !== edge)
+    )
+      return null
+    if (
+      !it.pass &&
+      (!leader ||
+        leader.cop ||
+        tier < 3 ||
+        reach < 38 ||
+        leader.dir !== d ||
+        leader.speed > it.speed + 1 ||
+        leader.speed > 11)
+    )
+      return null
+    const laneX = -lanePosition(it, edge, false)
+    const here = across(it.x - edge.to.x, it.z - edge.to.z, d)
+    let blocked = false
+    const clear = (o, speed) => {
+      if (Math.abs(o.y - it.y) > 2.35) return true
+      const x = o.x - it.x,
+        z = o.z - it.z
+      const a = along(x, z, d)
+      if (a < -8 || a > Math.min(reach + 9, 25 + it.speed * 1.35 + Math.max(0, -speed) * 1.8)) return true
+      const side = here + across(x, z, d)
+      if (Math.abs(side - laneX) < 2.9) return false
+      if (Math.abs(side - it.offset) < 2.8 && a < 17 + it.speed * 0.6) blocked = true
+      return true
+    }
+    if (!clear(player.pos, along(player.vel.x, player.vel.z, d))) return null
+    const bin = bucket(it)
+    for (let i = -2; i <= 2; i++)
+      for (let j = -2; j <= 2; j++)
+        for (let o = this.cells.get(bin + 64 * i + j); o; o = o.link)
+          if (o !== it && !this.background(o) && !clear(o, o.speed * Math.cos(o.yaw - d * half))) return null
+    return blocked ? it.pass || { edge, offset: laneX } : null
   }
   // Follow the centre of the assigned lane, including through the two
   // grade-separated roads. Steering never points at a player's coordinates.
@@ -476,13 +534,13 @@ export class Traffic {
         if (
           !it.plan ||
           (it.cop &&
+            !it.crossing &&
             !it.crossed &&
-            it.role === 'tail' &&
             reach > Math.max(23, it.speed * 1.35) &&
-            it.observation !== this.lastKnown)
+            it.observation !== this.goal)
         ) {
-          it.plan = it.cop && this.lastKnown ? exitFor(it, this.lastKnown) : this.flow.route(it)
-          it.observation = this.lastKnown
+          it.plan = it.cop && this.goal ? exitFor(it, this.goal) : this.flow.route(it)
+          it.observation = this.goal
         }
         if (!it.cop && reach <= commitDistance) {
           // A missed lane change means missing the turn. Keep the destination
@@ -518,6 +576,7 @@ export class Traffic {
           }
         } else if (reach <= 0) {
           this.flow.leave(it)
+          it.crossed = false
           return this.steer(it, h, tier)
         }
       }
@@ -541,10 +600,12 @@ export class Traffic {
         if (tr.t >= 1 || dist(it, tr) < 2.2) {
           yaw = tr.next * half
           this.flow.leave(it)
+          it.crossed = false
         }
       } else {
         const offset = across(it.x - node.x, it.z - node.z, d)
-        yaw -= Math.atan((it.offset + (it.dodge || 0) - offset) / Math.max(7, it.speed * 0.65))
+        const laneTarget = it.pass?.edge === e ? it.pass.offset : it.offset
+        yaw -= Math.atan((laneTarget + (it.dodge || 0) - offset) / Math.max(it.pass ? 5 : 7, it.speed * 0.65))
       }
     }
     const turn = h * (it.turn ? 1.8 : Math.min(1.33, 10 / Math.max(5, it.speed)))
@@ -607,7 +668,8 @@ export class Traffic {
     const wide = !it.turn && !it.coastDir && it.edge.lanes === 2
     const preparing = it.plan && it.plan.d !== d && !it.cop
     const change = () => {
-      if (!wide || it.change > 0 || it.crossing || remaining(it) <= (it.cop ? 25 : commitDistance)) return
+      if (!wide || it.pass || it.change > 0 || it.crossing || remaining(it) <= (it.cop ? 25 : commitDistance))
+        return
       if (preparing && laneExits(it.edge, it.outer).includes(it.plan)) return
       const alt = lanePosition(it, it.edge, !it.outer)
       const clear = o => {
@@ -628,6 +690,11 @@ export class Traffic {
     }
     it.change = Math.max(0, (it.change || 0) - h)
     if (preparing && wide && !laneExits(it.edge, it.outer).includes(it.plan)) change()
+    if (it.cop && (it.pass || (leader && nearest < 28 && target > leader.speed + 3 && !leader.cop))) {
+      if (!it.pass) change()
+      it.pass = this.bypass(it, p, leader, tier)
+      if (it.pass) target = Math.min(target, 13 + tier)
+    }
     if (leader) {
       const speed = leader.crash ? 0 : Math.max(0, leader.speed * Math.cos(it.yaw - leader.yaw))
       if (
@@ -641,6 +708,15 @@ export class Traffic {
       if (nearest < it.speed * 0.8) brake = 14
       target = Math.min(target, Math.max(0, speed + nearest * 1.35))
       if (nearest < 0) target = 0
+      // Allow enough motion to steer out from behind a stopped vehicle.
+      if (
+        it.pass &&
+        leader.dir === d &&
+        nearest > -0.4 &&
+        nearest < 3 &&
+        across(leader.x - it.x, leader.z - it.z, d) > -0.8
+      )
+        target = Math.max(target, 2.1)
     }
     if (it.local && !it.cop) {
       for (const person of this.flow.pedestrians) {
@@ -724,9 +800,10 @@ export class Traffic {
         ahead > 0 &&
         ahead < 40 &&
         projected >= -0.5 &&
-        (it.role !== 'cross' || p.kph < 4)
+        (it.role !== 'cross' || p.kph < 9)
       ) {
-        target = Math.min(target, Math.max(0, projected + (ahead - 8) * 0.8))
+        target = Math.min(target, Math.max(0, projected + (ahead - 5.5) * 1.15))
+        brake = 15
       }
     }
     it.braking = target < it.speed - 0.36 || target < 0.5

@@ -108,15 +108,13 @@ export class Physics {
     this.queue = new R.EventQueue(true)
     this.entities = new Map()
     this.time = 0
-    // Signal clock origin. A mission restart sets it so the lights repeat.
-    this.clock = 0
     // Collider handle -> { grip, wetLoss, name }. Unlisted colliders are dry asphalt.
     this.surfaces = new Map()
     // Optional water field (x, z) -> 0..1. Rain, puddles and hydrant spills write to it.
     this.wetness = null
   }
   lights() {
-    return this.time - this.clock + 12
+    return this.time + 12
   }
   surface(handle) {
     return this.surfaces.get(handle)
@@ -327,7 +325,8 @@ export class Car {
     this.damage = Math.min(100, this.damage + amount)
     const end = local.z < -L * 0.3 ? 'front' : local.z > L * 0.3 ? 'rear' : ''
     const side = local.x < -W * 0.25 ? 'Left' : local.x > W * 0.25 ? 'Right' : ''
-    const zone = local.y > H * 0.8 && !end ? 'roof' : end ? end + side : side ? side.toLowerCase() : 'underside'
+    const zone =
+      local.y > H * 0.8 && !end ? 'roof' : end ? end + side : side ? side.toLowerCase() : 'underside'
     this.zones[zone] = Math.min(1, (this.zones[zone] || 0) + amount / 45)
     if (end === 'front' && amount > 5) this.leak = Math.min(1, this.leak + amount / 75)
     for (const w of this.wheels) {
@@ -368,7 +367,10 @@ export class Car {
     const rotVel = new V().copy(b.angvel())
     const gentle = this.sim.baby
     const want = input.gas - input.brake
-    let braking = want * speed < -0.52 || (input.gas && input.brake)
+    // Forward drive can oppose a backwards slide. S remains a service brake
+    // until the deliberate reverse hold, including during pedal overlap.
+    const catchRoll = !gentle && want > 0 && speed < 0 && !input.brake && this.damage < 100
+    let braking = (!catchRoll && want * speed < -0.52) || (input.gas && input.brake)
     // S brakes first. Near a standstill a short, deliberate hold selects reverse.
     if (want < 0 && this.gear > 0 && !braking) {
       this.reverseHold = v < 0.6 ? this.reverseHold + dt : 0
@@ -378,8 +380,13 @@ export class Car {
     const throttle = !braking && this.damage < 100 ? want : 0
     if (throttle < 0) this.gear = -1
     if (throttle > 0 && this.gear < 0) this.gear = 1
+    if (catchRoll) {
+      this.gear = 1
+      this.shift = 0
+    }
+    const driveSpeed = catchRoll ? 0 : v
     const ratio = () => s.final * (this.gear < 0 ? 3.85 : ratios[this.gear - 1])
-    const rpmAt = () => (v * ratio() * 9.5493) / s.r
+    const rpmAt = () => (driveSpeed * ratio() * 9.5493) / s.r
     this.shift -= dt
     if (this.gear > 0 && this.shift < 0) {
       if (rpmAt() > 6790 && this.gear < 7) {
@@ -390,7 +397,7 @@ export class Car {
         this.shift = 0.135
       }
     }
-    const coupling = Math.min(1, v / 8),
+    const coupling = Math.min(1, driveSpeed / 8),
       freeRev = Math.abs(throttle) * 3950
     this.rpm = damp(
       this.rpm,
@@ -400,7 +407,8 @@ export class Car {
     )
     const torque =
       s.torque * (this.index === 0 && this.gear > 2 ? 1.36 : 1) * (1 - 0.28 * ((this.rpm - 4420) / 4300) ** 2)
-    if (this.leak > 0) this.coolant = Math.max(0.42, this.coolant - this.leak * dt * (0.006 + this.rpm * 0.0000024))
+    if (this.leak > 0)
+      this.coolant = Math.max(0.42, this.coolant - this.leak * dt * (0.006 + this.rpm * 0.0000024))
     let force =
       ((throttle * torque * ratio() * 0.906) / s.r) *
       (this.shift > 0 ? 0.23 : 1) *
@@ -411,7 +419,7 @@ export class Car {
       const limit = throttle < 0 ? 5 : 25
       force *= 0.56 * clamp((limit - v) * 0.38, 0, 1)
       force = clamp(force, -s.mass * 2.8, s.mass * 4.8)
-    } else force *= clamp(((throttle < 0 ? 17 : s.limit) - v) * 0.55, 0, 1)
+    } else force *= clamp(((throttle < 0 ? 17 : s.limit) - driveSpeed) * 0.55, 0, 1)
     const steerMax = s.steer / (1 + (input.hand ? 0.00295 : 0.00365) * v * v)
     // Winding back across centre is quicker than turning in from straight ahead.
     const counter = input.steer && this.steer * input.steer < -0.004
@@ -461,7 +469,10 @@ export class Car {
         fwd = n.clone().cross(lat)
       const vl = pv.dot(fwd),
         vs = pv.dot(lat),
-        locked = input.hand && !w.front
+        rearBrake = input.hand && !w.front,
+        // Let engine torque overcome the rear brake progressively on power.
+        release = rearBrake ? clamp((throttle - 0.12) / 0.78, 0, 1) : 0,
+        locked = rearBrake && !release
       // Braking and cornering share one friction budget per tyre. The surface,
       // standing water and wheel damage scale that budget.
       const surface = this.sim.surface(hit.collider.handle)
@@ -470,32 +481,43 @@ export class Car {
       if (surface?.loose && this.index === 1) mu *= 1.09
       mu *= 1 - (surface?.wetLoss ?? 0.27) * w.wet
       w.surface = surface?.name || 'asphalt'
-      const limit = Fz * mu * (1 - 0.34 * w.defect) * (locked ? 0.48 : 1)
+      const limit = Fz * mu * (1 - 0.34 * w.defect) * (rearBrake ? 0.48 + 0.39 * release : 1)
       // Torque bias towards the loaded tyre approximates a limited-slip diff.
       const bias = clamp((Fz / (s.mass * 2.4525) - 1) * 0.52, -0.42, 0.42)
       let fx = force * w.drive * (1 + bias)
-      const resistance =
-        braking || locked || this.damage >= 100
-          ? Fz * (locked ? 2 : 1.19)
+      const resistance = rearBrake
+        ? Fz * (2 - 1.91 * release)
+        : braking || this.damage >= 100
+          ? Fz * 1.19
           : !want
             ? gentle
               ? Fz * 0.32
               : 190
             : 37
       fx -= clamp((vl * s.mass * 0.2) / dt, -resistance, resistance)
-      let fy = (-vs / Math.max(4, Math.abs(vl))) * (locked ? 2.3 : 10.4) * Fz
+      // Oppose reverse wheel travel until the clutch can fully engage.
+      if (catchRoll && vl < 0 && !locked) fx += Math.min((-vl * s.mass * 0.14) / dt, Fz * throttle * 0.62)
+      let fy = (-vs / Math.max(4, Math.abs(vl))) * (rearBrake ? 2.3 : 10.4) * Fz
       fy = clamp(fy, (-Math.abs(vs) * s.mass * 0.18) / dt, (Math.abs(vs) * s.mass * 0.18) / dt)
-      const demand = Math.hypot(fx, fy),
-        scale = Math.min(1, limit / Math.max(0.001, demand))
-      const spin = throttle && !locked ? (Math.sign(fx) * Math.max(0, Math.abs(fx) - limit)) / 520 : 0
-      w.omega = locked ? 0 : damp(w.omega, (vl + spin) / s.r, 45, dt)
+      // Combined slip: saturate lateral demand before allocating grip.
+      // Keep a lateral reserve on power. Never exceed the tyre friction circle.
+      const drive = throttle > 0 && !gentle && !locked
+      const slide = drive ? clamp((Math.abs(vs) - 0.65) / 2.8, 0, 1) : 0
+      const scale = Math.min(1, limit / Math.max(0.001, Math.hypot(fx, fy)))
+      const longitudinal = mix(fx * scale, clamp(fx, -limit * 0.85, limit * 0.85), slide)
+      const reserve = Math.sqrt(Math.max(0, limit * limit - longitudinal * longitudinal))
+      const lateral = slide ? clamp(fy, -reserve, reserve) : fy * scale
+      const spin =
+        throttle && !locked ? (Math.sign(fx) * Math.max(0, Math.abs(fx) - Math.abs(longitudinal))) / 520 : 0
+      const tread = catchRoll && !locked ? Math.max(vl, 0) + spin : vl + spin
+      w.omega = locked ? 0 : damp(w.omega, tread / s.r, 45, dt)
       w.spin += dt * w.omega
       w.slip = clamp(Math.max(Math.abs(vs) * 0.21, Math.abs(spin) * 0.17, locked ? v * 0.2 : 0), 0, 1)
       maxSlip = Math.max(maxSlip, w.slip)
       const impulse = n
         .multiplyScalar(Fz)
-        .addScaledVector(lat, fy * scale)
-        .addScaledVector(fwd, fx * scale)
+        .addScaledVector(lat, lateral)
+        .addScaledVector(fwd, longitudinal)
         .multiplyScalar(dt)
       contacts.push({ impulse, p, other })
     }
@@ -520,13 +542,14 @@ export class Car {
       if (horizontal > 25) b.setLinvel({ x: (x * 25) / horizontal, y, z: (z * 25) / horizontal }, true)
     }
     if (touching >= 2) {
-      // Modest stability control. Handbrake disables yaw correction.
+      // Ease back into yaw control when the driver powers out and centres
+      // the wheel. The initial handbrake flick stays free to rotate.
+      const recovery =
+        Math.max(0, throttle) * (1 - Math.abs(input.steer)) * clamp(Math.abs(this.vel.dot(axis)) / 5, 0, 1)
+      const yawGain = mix(input.hand ? 0.42 : 3.8, 8.5, recovery)
       const idealYaw = (Math.tan(this.steer) * speed) / s.wb
       const error = clamp(idealYaw - rotVel.dot(up), -1.8, 1.8)
-      b.applyTorqueImpulse(
-        up.clone().multiplyScalar(error * s.mass * dt * (input.hand ? 0.42 : 3.8) * this.assist),
-        true
-      )
+      b.applyTorqueImpulse(up.clone().multiplyScalar(error * s.mass * dt * yawGain * this.assist), true)
     } else if (this.air > 0.12) {
       b.applyTorqueImpulse(
         axis

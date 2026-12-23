@@ -115,9 +115,14 @@ export function roadFor(it) {
 export function reportAt(car) {
   const { x, z, y } = car.pos,
     v = car.kph > 6 ? car.vel : car.front
-  const d = Math.abs(v.z) > Math.abs(v.x) ? (v.z > 0 ? 2 : 0) : v.x > 0 ? 3 : 1
+  let d = Math.abs(v.z) > Math.abs(v.x) ? (v.z > 0 ? 2 : 0) : v.x > 0 ? 3 : 1
   const gx = clamp(grid(x), -500, 500),
     gz = clamp(grid(z), -700, 700)
+  // After a spin the bonnet may point at a shop instead of along the road.
+  if (car.kph <= 6 && x >= -511) {
+    if (Math.abs(x - gx) + 10 < Math.abs(z - gz)) d = v.z > 0 ? 2 : 0
+    if (Math.abs(z - gz) + 10 < Math.abs(x - gx)) d = v.x > 0 ? 3 : 1
+  }
   const nearest = at(gx, gz)
   let rear = nearest,
     front = nearest
@@ -135,7 +140,29 @@ export function reportAt(car) {
     rear = at(d === 3 ? -400 : 300, -300)
     front = at(d === 3 ? 300 : -400, -300)
   }
-  return { x, z, d, rear, front, coast, moving: car.kph > 9 }
+  return { x, z, d, rear, front, coast, moving: car.kph > 9, speed: car.kph / 3.6 }
+}
+
+// Extrapolate a radio report along connected streets for at most two
+// blocks. Keep the actual last sighting separate for the escape timer.
+export function predict(report, seconds) {
+  if (!report.moving || report.coast || seconds <= 0) return report
+  const { d, speed } = report
+  let { front, rear, x, z } = report
+  let distance = Math.min(200, speed * seconds)
+  while (distance > 0) {
+    const gap = Math.max(0, along(front.x - x, front.z - z, d))
+    const step = Math.min(gap, distance)
+    x += dx[d] * step
+    z += dz[d] * step
+    distance -= step
+    if (distance <= 0) break
+    const next = front.out.find(e => e.d === d && !e.coast)
+    if (!next) break
+    rear = front
+    front = next.to
+  }
+  return { ...report, front, rear, x, z }
 }
 export const remaining = it =>
   it.edge.coast
@@ -149,10 +176,30 @@ export function routeCost(it, report, crossing) {
   const same = it.dir === d && Math.abs(across(x - it.x, z - it.z, d)) < 10
   const lead = along(x - it.x, z - it.z, d)
   if (same && lead > 0 && lead < remaining(it) + 8 && !crossing) return lead
+  if (!report.moving && it.dir % 2 === d % 2 && Math.abs(across(x - it.x, z - it.z, it.dir)) < 11) {
+    const range = along(x - it.x, z - it.z, it.dir)
+    if (range > 0 && range < remaining(it) + 8) return range
+  }
   const goal = crossing ? front : rear
   const backwards = (it.dir + 2) % 4 === d && Math.abs(across(x - it.x, z - it.z, d)) < 13
+  // A committed turn cannot be cancelled by dispatch.
+  if (it.plan && (it.turn || it.crossing || remaining(it) <= 14)) {
+    const exit = it.plan
+    const a = along(x - e.to.x, z - e.to.z, exit.d)
+    if (
+      a > 0 &&
+      a < exit.size &&
+      Math.abs(across(x - e.to.x, z - e.to.z, exit.d)) < 11 &&
+      (!report.moving || exit.d === d)
+    )
+      return remaining(it) + a
+    return remaining(it) + exit.size + exit.to.cost[goal.id]
+  }
   return (
-    remaining(it) + e.to.cost[goal.id] + (backwards ? 310 : 0) + (crossing && it.dir % 2 === d % 2 ? 70 : 0)
+    remaining(it) +
+    e.to.cost[goal.id] +
+    (backwards && report.moving ? 310 : 0) +
+    (crossing && it.dir % 2 === d % 2 ? 70 : 0)
   )
 }
 // Choose only at junctions. Once committed, finish the turn even when

@@ -3,8 +3,7 @@ import { V, Q, TAU, Y, R, upYaw, random, clamp } from './sim.js'
 import { signal, roadWidth, bridge } from './map.js'
 import { Crossing } from './crossing.js'
 import { small, fleet } from './fleet.js'
-// Reseeded by reset(), so a retried mission meets the same pedestrians.
-let r = random(403)
+const r = random(403)
 const pick = items => items[Math.floor(r() * items.length)]
 const ink = 0x1e1b24,
   white = 0xfef5e1,
@@ -345,21 +344,6 @@ export class Crowd {
     this.free(d)
     this.fx.burst(new V(p.x, p.y + 0.13, p.z), 'smoke', 6, 1.6, 0xffffff)
     this.onRecover?.(p)
-  }
-  // Same people in the same places as a fresh start near pos.
-  reset(pos) {
-    for (const d of this.dolls) this.free(d)
-    this.dolls.length = 0
-    for (const p of this.people) {
-      if (p.seat) p.seat.sitter = null
-      p.partner = null
-    }
-    for (const b of this.city.blocks) for (const it of b.props) if (it.sitter) it.sitter = null
-    this.people = []
-    this.crossing = new Crossing()
-    this.tick = 0
-    r = random(403)
-    this.spawn(pos)
   }
   resetReactions() {
     for (const d of this.dolls) {

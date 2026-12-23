@@ -12,8 +12,6 @@ export const MARKET = {
   lane: { x0: 24, x1: 44, z0: 8.8, z1: 54, y0: 0.105, y1: 3.2 },
   square: { x0: 12, x1: 92, z0: 54, z1: 74, y: 3.2 },
   ramp: { x0: 62, x1: 76, z0: 74, z1: 94.8, y0: 3.2, y1: 0.105 },
-  // Domino starts at the top of the lane, facing down towards the junction.
-  start: { x: 34, z: 67, y: 3.2, yaw: 0 },
   centre: { x: 34, z: 34 },
   // A pole-mounted camera at the bottom of the lane looks up the slope.
   cctv: [

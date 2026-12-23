@@ -487,22 +487,6 @@ export class Props {
       it.home = { x: it.x, y: it.y, z: it.z, q: it.q.clone(), tilted: !!it.tilted }
     }
   }
-  // Put an object back as it was when the city was built.
-  restore(it) {
-    this.drop(it)
-    const h = it.home
-    if (h) {
-      it.x = h.x
-      it.y = h.y
-      it.z = h.z
-      it.q = h.q.clone()
-    }
-    it.broken = it.dented = it.cause = it.moving = it.loose = false
-    it.tilted = !!it.home?.tilted
-    it.chain = it.dye = it.replay = null
-    it.expire = it.rustleUntil = 0
-    it.goneAt = undefined
-  }
   // Wheels resist sideways motion, so a trolley follows its own heading.
   step(h) {
     for (const it of this.active) {

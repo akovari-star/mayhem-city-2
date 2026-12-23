@@ -1,4 +1,4 @@
-// Replay in the browser: record a Domino run, open the replay, look through
+// Replay in the browser: record a free drive, open the replay, look through
 // every camera, scrub and step, then check that the live state is unchanged.
 import { chromium } from 'playwright'
 import { writeFileSync, mkdirSync } from 'node:fs'
@@ -25,7 +25,7 @@ await page.goto(url)
 await page.waitForFunction(() => window.stats?.t > 5 && window.game, null, { timeout: 60000 })
 await page.evaluate(() => {
   const g = window.game
-  g.startMission()
+  g.travel({ x:34, z:67, y:3.2, yaw:0, name:"Market", type:"City" })
   const start = g.sim.time
   const route = [
     [0.5, 'W'],
@@ -33,6 +33,7 @@ await page.evaluate(() => {
     [6, 'W'],
   ]
   g.pilot = game => {
+    if(game.sim.time-start>=9){game.menu.open(0);return}
     const t = game.sim.time - start
     let acc = 0,
       keys = ''
@@ -46,7 +47,7 @@ await page.evaluate(() => {
     game.keys = { KeyW: keys.includes('W'), KeyA: keys.includes('A'), KeyD: keys.includes('D') }
   }
 })
-await page.waitForFunction(() => window.game.mission.state === 'done', null, { timeout: 90000 })
+await page.waitForFunction(() => window.game.paused && window.game.menu.index === 0, null, { timeout: 90000 })
 await page.evaluate(() => (window.game.pilot = null))
 // Live state fingerprint: positions and flags the replay must not change.
 const fingerprint = () =>
@@ -123,10 +124,9 @@ if (!same) {
     b = JSON.parse(after)
   for (const k of Object.keys(a)) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) console.log('  differs:', k)
 }
-// Capacity: leave the mission, drive on for 24 s and measure the buffer.
+// Capacity: drive on for 24 s and measure the buffer.
 await page.evaluate(() => {
   const g = window.game
-  g.mission.exit()
   g.menu.close()
   g.transport({ x: 500, z: 650, yaw: 0 })
   g.pilot = game => (game.keys = { KeyW: true })
@@ -143,4 +143,4 @@ mkdirSync('test-results', { recursive: true })
 writeFileSync('test-results/replay.json', JSON.stringify({ info, full, marks, shots, played, same }, null, 1))
 console.log(errors.length ? errors.slice(0, 20).join('\n') : 'No page errors')
 await browser.close()
-process.exit(same && full.seconds >= 15 ? 0 : 1)
+process.exit(same && !errors.length && !stepped.playing && full.seconds >= 15 ? 0 : 1)

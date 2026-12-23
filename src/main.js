@@ -1,5 +1,5 @@
 import { language, setLanguage, t, decimal, number, tagline } from './i18n.js'
-import { levelOf, offence, driving, coolOff } from './wanted.js'
+import { levelOf, offence, driving, coolOff, arrestRate } from './wanted.js'
 import '@fontsource/barlow/900-italic.css'
 import '@fontsource/barlow-condensed/700.css'
 import '@fontsource/anton/400.css'
@@ -20,8 +20,6 @@ import { Menu, preferences, save } from './menu.js'
 import { small } from './fleet.js'
 import { Ledger } from './ledger.js'
 import { Controls } from './controls.js'
-import { Mission } from './missions.js'
-import { Progress } from './save.js'
 import { Replay } from './replay.js'
 import { DevHud } from './devhud.js'
 // Objects that can be pushed without breaking. When one starts to move, the
@@ -106,8 +104,6 @@ class Game {
     this.ledger = new Ledger()
     this.controls = new Controls()
     this.walls = new Map()
-    this.progress = new Progress()
-    this.mission = null
     // Water on the ground from broken hydrants: { x, z, r, until }.
     this.puddles = []
     sim.wetness = (x, z) => {
@@ -308,10 +304,9 @@ class Game {
     }
   }
   // The ledger reports every recorded event. Billed events raise the heat
-  // and show the caption; the replay and the mission collect them too.
+  // and show the caption; the replay collects them too.
   onLedger(e) {
     this.replay?.mark(e)
-    this.mission?.event(e)
     if (e.style || !e.billed) return
     const type = e.subject.type
     let title, joke
@@ -480,14 +475,6 @@ class Game {
     const now = this.sim.time
     if (!event && amount > 0) this.ledger.direct(amount)
     this.damage = this.ledger.bill
-    // During a mission the police are busy elsewhere: bill, but no heat.
-    if (this.mission?.active) {
-      if (now - this.lastMessage > 0.48 || amount > 1400) {
-        this.hud.event(title, joke, amount)
-        this.lastMessage = now
-      }
-      return
-    }
     this.heat = offence(this.heat, severity, now - this.lastOffence)
     this.evaded = false
     this.lastOffence = now
@@ -542,43 +529,6 @@ class Game {
     this.repair(true)
     this.hud.event(point.name, point.type)
   }
-  startMission() {
-    this.menu.close()
-    this.mission ??= new Mission(this)
-    this.mission.begin()
-  }
-  // Put the city back as it was at the start: traffic from the same seed,
-  // signals at the same phase, every object at home and no debris. Used by
-  // mission starts and retries, so every attempt meets the same world.
-  resetWorld(point, carIndex = this.car.index) {
-    const { sim, traffic, props, fx } = this
-    sim.clock = sim.time
-    this.heat = this.tier = this.escape = this.arrest = 0
-    this.evaded = this.cooling = this.seen = false
-    this.lastOffence = -100
-    traffic.standDown()
-    traffic.reset(point)
-    for (const it of this.city.props)
-      if (it.broken || it.loose || it.dented || it.body || it.moving || it.chain) props.restore(it)
-    fx.clearDebris()
-    this.puddles.length = 0
-    this.outages.clear()
-    this.walls.clear()
-    this.ledger.reset()
-    this.damage = this.objects = this.wrecks = 0
-    if (this.car.index !== carIndex) this.changeCar(carIndex)
-    this.transport(point)
-    this.repair(true)
-    this.car.hasDriven = false
-    this.controls.reset()
-    this.slow.until = this.slow.ready = 0
-    this.city.update(this.car.pos)
-    this.crowd.reset(this.car.pos)
-    props.cool = -1
-    props.update(this.car.pos, 0)
-    this.hud.clearMessages()
-    this.hud.lastValue = -1
-  }
   // Slow motion: up to five seconds, then twenty seconds to recharge. Not
   // available while the police are watching.
   slowMotion() {
@@ -619,22 +569,12 @@ class Game {
       time = this.sim.time
     if (!this.tier) return
     const t = this.traffic
-    let close = 0,
-      behind = false,
-      ahead = false
-    for (const o of t.cops) {
-      if (o.crash || !o.sight) continue
-      const x = o.x - c.pos.x,
-        z = o.z - c.pos.z
-      if (Math.hypot(x, z, o.y - c.pos.y) < 10.5 && o.speed < 4.2) {
-        close++
-        if (x * c.front.x + z * c.front.z > 0) ahead = true
-        else behind = true
-      }
-    }
+    const rate = arrestRate(c, t.cops)
+    const report = t.lastKnown
+    const leftScene = report && Math.hypot(c.pos.x - report.x, c.pos.z - report.z) > 24
     const quiet = time - this.lastOffence
     if (t.inSight) this.seen = true
-    this.escape = !t.inSight && quiet > 3 && t.lastKnown && (this.seen || quiet > 12) ? this.escape + h : 0
+    this.escape = !t.inSight && quiet > 3 && leftScene && (this.seen || quiet > 12) ? this.escape + h : 0
     if (this.escape > 7) {
       t.standDown()
       this.seen = false
@@ -645,11 +585,11 @@ class Game {
     }
     this.behaviour = driving(this, c)
     const previous = this.heat
-    this.heat = coolOff(this.heat, quiet, this.behaviour, this.evaded, close >= 2 && c.kph < 4, h)
+    this.heat = coolOff(this.heat, quiet, this.behaviour, this.evaded, rate > 0, h)
     this.cooling = this.heat < previous
     this.tier = levelOf(this.heat)
     if (this.tier < 2 && t.lastKnown) {
-      this.arrest = close = 0
+      this.arrest = 0
       t.standDown()
       this.seen = false
       this.escape = 0
@@ -661,9 +601,7 @@ class Game {
       this.hud.event('All clear', 'Your licence lives to disappoint another day.')
       return
     }
-    const cornered =
-      c.kph < 4 && close >= 2 && ((behind && ahead) || close >= 3 || c.damage >= 100 || c.up.y < 0.3)
-    this.arrest = cornered ? this.arrest + h : Math.max(0, this.arrest - h * 2.7)
+    this.arrest = rate && this.tier >= 2 ? this.arrest + rate * h : Math.max(0, this.arrest - h * 2.7)
     if (this.arrest >= 4) {
       this.outcome = pick(suspension)
       this.menu.open(5)
@@ -684,25 +622,11 @@ class Game {
   action(code) {
     const { menu, stage } = this
     if (this.replay?.active) return this.replay.key(code)
-    if (code === 'Backspace' && this.mission && this.mission.state !== 'idle') {
-      if (this.paused && menu.index !== 7 && menu.index !== 0 && menu.index !== 6) return
-      this.mission.retry()
-      return
-    }
-    if (code === 'KeyT' && this.replay?.ready && (!this.paused || menu.index === 7 || menu.index === 0)) {
+    if (code === 'KeyT' && this.replay?.ready && (!this.paused || menu.index === 0)) {
       this.replay.open()
       return
     }
     if (this.paused) {
-      if (menu.index === 6 && code === 'Enter') {
-        this.startMission()
-        return
-      }
-      if (code === 'KeyJ' && !this.settings.baby) {
-        if (menu.index === 6) menu.close()
-        else menu.open(6)
-        return
-      }
       if (menu.index === 5) {
         if (['Enter', 'Space'].includes(code)) {
           this.restart()
@@ -755,9 +679,6 @@ class Game {
         this.audio.horn()
         if (!this.settings.baby) this.traffic.panic(this.car.pos)
         break
-      case 'KeyJ':
-        if (!this.settings.baby) menu.open(6)
-        break
       case 'KeyQ':
         this.slowMotion()
         break
@@ -779,7 +700,7 @@ class Game {
         document.activeElement?.tagName === 'BUTTON'
       )
         return
-      if (e.code === 'Space' || e.code === 'Backspace' || e.code === 'F2' || e.code.startsWith('Arrow')) e.preventDefault()
+      if (e.code === 'Space' || e.code === 'F2' || e.code.startsWith('Arrow')) e.preventDefault()
       if (e.repeat) return
       this.audio.start()
       const code = aliases[e.code] || e.code
@@ -869,7 +790,6 @@ class Game {
     // Test hook: a scripted driver sets keys at fixed steps.
     this.pilot?.(this)
     this.controls.update(this.keys, dt, this.pad)
-    this.mission?.input(this.input)
     if (this.traffic.tick % 5 === 0) this.hazards()
     if (this.settings.baby && this.input.hand)
       c.tick({ gas: 0, brake: 0, steer: this.input.steer, hand: false })
@@ -887,7 +807,6 @@ class Game {
     c.read()
     if (!this.settings.baby) this.ledger.scan(this.sim, this.sim.time)
     this.replay?.record()
-    this.mission?.step(dt)
     const outside = c.pos.y < -5.3 || c.pos.x < -849 || c.pos.x > 624 || Math.abs(c.pos.z) > 736
     if (this.settings.baby) {
       const stuck = c.up.y < 0.42 || (c.kph < 2 && (this.input.gas || this.input.brake))
@@ -971,7 +890,7 @@ class Game {
     console.error(title, detail)
     document.body.insertAdjacentHTML(
       'beforeend',
-      `<div id="halt"><section><h2>${t(title)}</h2><p>${t('Mission records are saved. Reload the page to carry on.')}</p><pre></pre><button class="action main" onclick="location.reload()">${t('Reload')}</button></section></div>`
+      `<div id="halt"><section><h2>${t(title)}</h2><p>${t('Reload the page to carry on.')}</p><pre></pre><button class="action main" onclick="location.reload()">${t('Reload')}</button></section></div>`
     )
     document.querySelector('#halt pre').textContent = String(detail).slice(0, 400)
   }
@@ -1027,7 +946,6 @@ class Game {
       this.audio.update(c, traffic, this.input, traffic.inSight ? this.tier : 0, stage.camera)
       this.flash = Math.max(0, this.flash - h * 2.6)
       this.hud.update(c, this, h)
-      this.mission?.draw()
       stage.draw()
       this.dev.rendered(stage.renderer.info.render)
       if (this.t === 3) $('#boot').classList.add('done')
