@@ -31,7 +31,7 @@ const storage = 'mayhem-city-2.preferences.v1'
 export function preferences() {
   const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
   const defaults = {
-    language: 'hu',
+    language: 'en',
     baby: false,
     music: true,
     sound: true,
@@ -55,7 +55,7 @@ export function preferences() {
     for (const key of Object.keys(defaults)) {
       if (typeof saved?.[key] === typeof defaults[key]) defaults[key] = saved[key]
     }
-    if (defaults.language !== 'en') defaults.language = 'hu'
+    if (defaults.language !== 'hu') defaults.language = 'en'
     if (defaults.steering !== 'tilt') defaults.steering = 'buttons'
     if (!RANGES[defaults.tiltSpeed]) defaults.tiltSpeed = 1
     if (!(Math.abs(defaults.tiltZero) <= 30)) defaults.tiltZero = 0

@@ -158,10 +158,17 @@ export async function pointers(game) {
   game.menu.close()
   return log
 }
+// Steering eases towards the tilt from frame to frame. Four games at once can
+// draw so slowly that a fixed time holds only a few frames, so count those too.
+async function settle() {
+  const start = performance.now()
+  for (let frames = 0; frames < 20 || performance.now() - start < 320; frames++)
+    await new Promise(requestAnimationFrame)
+  settle.slowest = Math.max(settle.slowest || 0, performance.now() - start)
+}
 export async function tilting(game) {
   const { log, is } = report()
   const p = window.phone
-  const settle = () => wait(320)
   game.menu.open(4)
   is('buttons by default', game.settings.steering === 'buttons' && visible('#touch [data-press="KeyA"]'))
   p.answer = 'denied'
@@ -204,7 +211,7 @@ export async function tilting(game) {
     is(
       'steering with the screen at ' + angle + '°',
       !a && !f && b > 0.4 && b < 0.6 && Math.abs(b + c) < 0.02 && d > 0.98 && e < -0.98,
-      seen.join(' ')
+      seen.join(' ') + ', 20 frames took up to ' + Math.round(settle.slowest) + ' ms'
     )
   }
   return log
@@ -212,7 +219,6 @@ export async function tilting(game) {
 // Expects tilt to be on already: emulate({ known: true }) with saved settings.
 export async function cornering(game) {
   const { log, is } = report()
-  const settle = () => wait(320)
   const home = { x: game.car.pos.x, z: game.car.pos.z, yaw: game.car.yaw }
   turn(0)
   // The same corner by key and by tilt.

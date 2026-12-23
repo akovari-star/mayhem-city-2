@@ -1,11 +1,13 @@
 import { launch, shotPath } from './browser.mjs'
 import assert from 'node:assert/strict'
 import { places, districts } from '../src/map.js'
-import { hu, decimal, number, pounds, setLanguage, t } from '../src/i18n.js'
+import { hu, decimal, language, number, pounds, setLanguage, t } from '../src/i18n.js'
 
 for (const place of [...places, ...districts]) {
   for (const key of [place.name, place.type, place.road].filter(Boolean)) assert.ok(hu[key], key)
 }
+assert.equal(language, 'en')
+setLanguage('hu')
 assert.equal(decimal(2.5), '2,5')
 assert.equal(pounds(12.4, 2), '12,40 £')
 assert.equal(number(12345), '12 345')
@@ -27,7 +29,8 @@ try {
   })
   const ready = async () => {
     await page.waitForFunction(
-      () => window.stats?.t > 9 || document.querySelector('#boot span')?.textContent.includes('hardveres'),
+      () =>
+        window.stats?.t > 9 || /hardware|hardveres/.test(document.querySelector('#boot span')?.textContent),
       null,
       { timeout: 60000 }
     )
@@ -91,6 +94,12 @@ try {
         }),
       [a, b]
     )
+  // A first visit starts in English.
+  await locale('en')
+  await check('.brand small', 'Traffic laws are merely suggestions.')
+  await check('#area span', 'Downtown')
+  assert.equal(await page.title(), 'MAYHEM CITY 2 — Traffic laws are merely suggestions.')
+  await click('#language')
   await locale('hu')
   await check('.brand small', 'A KRESZ csak ajánlás.')
   await check('#area span', 'Belváros')

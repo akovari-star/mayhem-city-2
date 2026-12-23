@@ -2,7 +2,19 @@ import { launch, shotPath } from './browser.mjs'
 import assert from 'node:assert/strict'
 const browser = await launch()
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1366, height: 820 } })
+  // Starts in Hungarian and switches to English halfway.
+  const ctx = await browser.newContext({
+    viewport: { width: 1366, height: 820 },
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: 'http://127.0.0.1:5184',
+          localStorage: [{ name: 'mayhem-city-2.preferences.v1', value: '{"language":"hu"}' }],
+        },
+      ],
+    },
+  })
   const page = await ctx.newPage()
   const errors = []
   page.on('pageerror', e => {

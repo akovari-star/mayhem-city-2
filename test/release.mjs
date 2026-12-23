@@ -39,16 +39,16 @@ try {
     await shot('release-' + mode)
     const before = await page.evaluate(() => window.stats)
     const language = page.locator('#language')
-    assert.equal(await language.textContent(), 'EN')
-    assert.equal(await page.locator('.brand small').textContent(), 'A KRESZ csak ajánlás.')
-    if (touch) await language.tap()
-    else await language.click()
     assert.equal(await language.textContent(), 'HU')
-    assert.equal(await page.locator('html').getAttribute('lang'), 'en')
     assert.equal(await page.locator('.brand small').textContent(), 'Traffic laws are merely suggestions.')
     if (touch) await language.tap()
     else await language.click()
+    assert.equal(await language.textContent(), 'EN')
     assert.equal(await page.locator('html').getAttribute('lang'), 'hu')
+    assert.equal(await page.locator('.brand small').textContent(), 'A KRESZ csak ajánlás.')
+    if (touch) await language.tap()
+    else await language.click()
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en')
     if (mode === 'gl') assert.equal(before.gpu, false)
     if (touch) {
       await page.setViewportSize({ width: 390, height: 844 })
@@ -83,9 +83,9 @@ try {
     await page.keyboard.press('Escape')
     await page.locator('[data-tab="4"]').click()
     const dusk = page.locator('[data-setting="dusk"] span').last()
-    assert.equal(await dusk.textContent(), 'Alkonyat')
-    await page.locator('[data-setting="language"]').click()
     assert.equal(await dusk.textContent(), 'Dusk')
+    await page.locator('[data-setting="language"]').click()
+    assert.equal(await dusk.textContent(), 'Alkonyat')
     if (mode !== 'gl') await page.locator('[data-setting="language"]').click()
     await page.locator('[data-setting="dusk"]').click()
     for (let k = 0; k < 3; k++) {
@@ -120,7 +120,7 @@ try {
     assert.equal(await page.locator('#condition').isVisible(), true)
     assert.equal(
       await page.locator('.brand small').textContent(),
-      mode === 'gl' ? 'Star hunt' : 'Csillagvadászat'
+      mode === 'gl' ? 'Csillagvadászat' : 'Star hunt'
     )
     await shot('release-baby-' + mode)
     if (touch) {

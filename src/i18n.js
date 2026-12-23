@@ -524,7 +524,7 @@ export const hu = {
   'No tilt data. Steer with the arrows.': 'Nincs döntésadat. Kormányozz a nyilakkal.',
   'Tilt steering needs a secure (https) address.': 'A döntéses kormányzás csak biztonságos (https) címen működik.',
 }
-export let language = 'hu'
+export let language = 'en'
 export const tagline = 'Traffic laws are merely suggestions.'
 const familySigns = {
   CASINO: 'TOYS',
@@ -537,7 +537,7 @@ const familySigns = {
 let family = false
 export function setLanguage(code, baby = false) {
   family = baby
-  language = code === 'en' ? 'en' : 'hu'
+  language = code === 'hu' ? 'hu' : 'en'
 }
 export function t(source) {
   if (typeof source === 'function') return source()
