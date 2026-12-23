@@ -22,6 +22,8 @@ import { Ledger } from './ledger.js'
 import { Controls } from './controls.js'
 import { Replay } from './replay.js'
 import { DevHud } from './devhud.js'
+import { Awake, capture, guardBack, hold, isTyping, lockGestures, tap } from './touch.js'
+import { Tilt } from './tilt.js'
 // Objects that can be pushed without breaking. When one starts to move, the
 // ledger finds out what pushed it.
 const movable = new Set(['cart', 'drum', 'crate', 'bin', 'barrier', 'table', 'bench', 'paint', 'board'])
@@ -80,7 +82,10 @@ const dents = {
 }
 class Game {
   async init() {
+    lockGestures()
     this.settings = preferences()
+    this.tilt = new Tilt(this.settings, () => this.tiltChanged())
+    this.awake = new Awake()
     if (location.hash === '#baba') this.settings.baby = true
     this.applyLanguage()
     const fonts = [
@@ -119,6 +124,7 @@ class Game {
     this.audio = new AudioRig(this.settings)
     this.hud = new Hud(this.city)
     this.menu = new Menu(this)
+    this.guard = guardBack(this)
     this.replay = new Replay(this)
     this.dev = new DevHud(this)
     this.faults = 0
@@ -156,6 +162,7 @@ class Game {
     this.bindControls()
     if (this.settings.baby) this.setBaby(true)
     else this.syncSettings()
+    this.tilt.restore().then(needsTap => (this.askFirst = needsTap))
     this.prev = performance.now()
     this.animate = this.animate.bind(this)
     requestAnimationFrame(this.animate)
@@ -611,8 +618,17 @@ class Game {
       this.reportAt = time + 9 + Math.random() * 7
     }
   }
+  // Tilt data has started or stopped, or permission was refused.
+  tiltChanged() {
+    this.hud?.steering(this.tilt.active)
+    if (this.menu?.index === 4) this.menu.open(4)
+    else if (this.tilt.problem && !this.paused) this.hud?.ticker('No tilt data. Steer with the arrows.', 3)
+  }
   clearInputs() {
     this.keys = {}
+    for (const clear of this.releases || []) clear()
+    // Start from the way the phone is held now, not from before the pause.
+    this.tilt.value = 0
     this.controls?.reset()
     this.input = this.controls ? this.controls.input : { gas: 0, brake: 0, steer: 0, hand: false }
     this.pad = null
@@ -693,7 +709,7 @@ class Game {
       canvas = stage.renderer.domElement
     const aliases = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyA', ArrowRight: 'KeyD' }
     window.addEventListener('keydown', e => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e)) return
       if (
         (e.code === 'Space' || e.code === 'Enter') &&
         this.paused &&
@@ -713,51 +729,61 @@ class Game {
       if (document.hidden && !this.paused && this.t > 6) this.menu.open()
       this.prev = performance.now()
     })
-    $('#pause').onclick = () => this.menu.open()
-    $('#language').onclick = () => this.toggleLanguage()
-    $('#audio').onclick = () => this.toggleSound()
-    $('#mapOpen').onclick = () => this.menu.open(2)
+    tap($('#pause'), () => this.menu.open())
+    tap($('#language'), () => this.toggleLanguage())
+    tap($('#audio'), () => this.toggleSound())
+    tap($('#mapOpen'), () => this.menu.open(2))
     for (const el of document.querySelectorAll('button[data-trigger]'))
-      el.onclick = () => this.action('Key' + el.dataset.trigger)
+      tap(el, () => this.action('Key' + el.dataset.trigger))
     document.addEventListener('pointerdown', () => this.audio.start(), { passive: true })
-    for (const el of document.querySelectorAll('button[data-press]')) {
+    // For touch, only the end of a tap may start sound or lock the screen on.
+    document.addEventListener('pointerup', () => {
+      this.audio.start()
+      if (this.paused) return
+      this.awake.set(true)
+      this.guard()
+    })
+    this.releases = [...document.querySelectorAll('button[data-press]')].map(el => {
       const code = el.dataset.press
-      el.onpointerdown = e => {
-        e.preventDefault()
-        el.setPointerCapture(e.pointerId)
-        this.keys[code] = true
-        el.classList.add('held')
-        this.action(code)
-      }
-      el.onlostpointercapture =
-        el.onpointercancel =
-        el.onpointerup =
-          () => {
-            this.keys[code] = false
-            el.classList.remove('held')
-          }
-    }
+      return hold(
+        el,
+        () => {
+          this.keys[code] = true
+          el.classList.add('held')
+          this.action(code)
+        },
+        () => {
+          this.keys[code] = false
+          el.classList.remove('held')
+        }
+      )
+    })
+    // One finger looks around. Another one takes over instead of mixing in.
     canvas.onpointerdown = e => {
-      this.drag = { x: e.clientX, y: e.clientY }
-      canvas.setPointerCapture(e.pointerId)
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+      capture(canvas, e)
     }
     canvas.onpointermove = e => {
-      if (!this.drag) return
+      if (this.drag?.id !== e.pointerId) return
       stage.orbit -= (e.clientX - this.drag.x) * 0.007
       stage.pitch = clamp(stage.pitch + (e.clientY - this.drag.y) * 0.003, -0.204, 0.51)
       stage.orbitTimer = 1.22
-      this.drag = { x: e.clientX, y: e.clientY }
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
     }
-    canvas.onpointerup = canvas.onlostpointercapture = () => {
-      this.drag = null
-    }
+    canvas.onpointerup =
+      canvas.onpointercancel =
+      canvas.onlostpointercapture =
+        e => {
+          if (this.drag?.id === e.pointerId) this.drag = null
+        }
     window.addEventListener('pointermove', () => {
       document.body.classList.remove('idle')
       this.pointer = performance.now()
     })
   }
   // Read the controller once per frame. Keyboard ramps run in the fixed step.
-  readInput() {
+  readInput(h) {
+    this.tilt.update(h)
     this.padLook = false
     this.pad = null
     const pad = navigator.getGamepads?.()[0]
@@ -789,7 +815,7 @@ class Game {
     const c = this.car
     // Test hook: a scripted driver sets keys at fixed steps.
     this.pilot?.(this)
-    this.controls.update(this.keys, dt, this.pad)
+    this.controls.update(this.keys, dt, this.pad, this.tilt.value)
     if (this.traffic.tick % 5 === 0) this.hazards()
     if (this.settings.baby && this.input.hand)
       c.tick({ gas: 0, brake: 0, steer: this.input.steer, hand: false })
@@ -916,7 +942,7 @@ class Game {
     }
     if (!this.paused) {
       this.t++
-      this.readInput()
+      this.readInput(h)
       const slow = this.slow.until > this.sim.time && !this.tier
       this.slow.scale = slow ? 0.3 : 1
       this.acc += h * this.slow.scale
@@ -949,6 +975,10 @@ class Game {
       stage.draw()
       this.dev.rendered(stage.renderer.info.render)
       if (this.t === 3) $('#boot').classList.add('done')
+      if (this.askFirst && this.t > 3) {
+        this.askFirst = false
+        this.menu.open()
+      }
       if (c.kph > 5 && now - (this.pointer || 0) > 2000) document.body.classList.add('idle')
       this.adapt(h)
       window.stats = {
@@ -978,6 +1008,9 @@ game
   .then(() => {
     // Tests and the benchmark reach the game object; players never need it.
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('bench')) window.game = game
+    // Installable build only: the single-file version has no manifest.
+    if (import.meta.env.PROD && window.isSecureContext && $('link[rel="manifest"]'))
+      navigator.serviceWorker?.register('./sw.js').catch(err => console.info('No offline copy:', err.message))
   })
   .catch(err => {
     console.error(err)

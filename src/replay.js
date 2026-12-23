@@ -547,15 +547,18 @@ export class Replay {
     const canvas = this.game.stage.renderer.domElement
     let drag = null
     canvas.addEventListener('pointerdown', e => {
-      if (this.active && this.shown === 'free') drag = { x: e.clientX, y: e.clientY }
+      if (this.active && this.shown === 'free') drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
     })
     window.addEventListener('pointermove', e => {
-      if (!drag || !this.active) return
+      if (drag?.id !== e.pointerId || !this.active) return
       this.orbit.yaw -= (e.clientX - drag.x) * 0.008
       this.orbit.pitch = clamp(this.orbit.pitch + (e.clientY - drag.y) * 0.006, 0.05, 1.45)
-      drag = { x: e.clientX, y: e.clientY }
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
     })
-    window.addEventListener('pointerup', () => (drag = null))
+    for (const type of ['pointerup', 'pointercancel'])
+      window.addEventListener(type, e => {
+        if (drag?.id === e.pointerId) drag = null
+      })
     canvas.addEventListener(
       'wheel',
       e => {

@@ -1,11 +1,13 @@
-import { launch, shotPath } from './browser.mjs'
+import { launch, shotPath, WEBGL } from './browser.mjs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
-const browser = await launch()
+let browser
 try {
   const url = pathToFileURL(resolve('MAYHEM CITY 2.html')).href
   for (let mode of process.env.MODE ? [process.env.MODE] : ['gpu', 'gl', 'touch']) {
+    await browser?.close()
+    browser = await launch(mode === 'gl' ? WEBGL : [])
     const touch = mode === 'touch'
     const context = await browser.newContext({
       viewport: touch ? { width: 896, height: 414 } : { width: 1440, height: 900 },
@@ -139,5 +141,5 @@ try {
     await context.close()
   }
 } finally {
-  await browser.close()
+  await browser?.close()
 }

@@ -507,6 +507,22 @@ export const hu = {
   'Market camera': 'Piaci kamera',
   'Square camera': 'Téri kamera',
   'Junction camera': 'Kereszteződési kamera',
+  Steering: 'Kormányzás',
+  Buttons: 'Gombok',
+  Tilt: 'Döntés',
+  'Tilt sensitivity': 'Döntés érzékenysége',
+  Gentle: 'Finom',
+  Normal: 'Közepes',
+  Quick: 'Érzékeny',
+  'Straight ahead: hold and tap': 'Egyenes állás: tartsd úgy, és koppints',
+  'On a phone, the pedals can be held for as long as you like. In Settings you can switch from the arrow buttons to tilting: turn the phone like a steering wheel.':
+    'Telefonon a pedálokat bármeddig nyomva tarthatod. A Beállításokban a nyílgombokról döntésre válthatsz: ilyenkor a telefont kell kormányként forgatni.',
+  'Motion access was refused. Reopen the game and allow it, or turn it on in the browser’s site settings.':
+    'Nem engedélyezted a mozgásérzékelőt. Nyisd meg újra a játékot, és engedélyezd, vagy kapcsold be a böngésző webhelybeállításaiban.',
+  'No tilt data arrived. Check the motion sensor permission in the browser’s site settings.':
+    'Nem érkezett adat a mozgásérzékelőtől. Nézd meg a böngésző webhelybeállításaiban, hogy engedélyezve van-e.',
+  'No tilt data. Steer with the arrows.': 'Nincs döntésadat. Kormányozz a nyilakkal.',
+  'Tilt steering needs a secure (https) address.': 'A döntéses kormányzás csak biztonságos (https) címen működik.',
 }
 export let language = 'hu'
 export const tagline = 'Traffic laws are merely suggestions.'

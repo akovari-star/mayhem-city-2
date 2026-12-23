@@ -13,7 +13,8 @@ export class AudioRig {
   start() {
     if (!this.settings.sound) return
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume()
+      // iOS uses 'interrupted' after a call or an app switch.
+      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {})
       return
     }
     const A = window.AudioContext || window.webkitAudioContext

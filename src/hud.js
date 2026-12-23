@@ -290,6 +290,7 @@ export class Hud {
     <div class="left">${touch('KeyA', icon('left'), 'Turn left')}${touch('KeyD', icon('right'), 'Turn right')}</div>
     <div class="right">${touch('Space', 'DRIFT', 'Handbrake')}${touch('KeyS', 'BRAKE', 'Brake and reverse')}${touch('KeyW', 'GAS', 'Accelerate')}</div>
     <div id="quick">${touch('KeyC', icon('camera'), 'Camera')}${touch('KeyX', icon('rear'), 'Look back')}${touch('KeyR', icon('wrench'), 'Repair')}${touch('KeyF', icon('recover'), 'Recover')}</div>
+    <div id="lean" aria-hidden="true"><i></i></div>
    </div>
    <div id="overlay" hidden><section><nav></nav><div id="content"></div></section></div>`
     )
@@ -313,6 +314,7 @@ export class Hud {
     this.stars = all('#stars svg')
     this.keys = all('[data-key]')
     this.odometer = $('#speed')
+    this.leanMark = $('#lean i')
     this.prevSpeed = -1
     this.prevTier = -1
     this.lastMap = -1
@@ -321,6 +323,15 @@ export class Hud {
     this.damage = -1
     this.resize()
     window.addEventListener('resize', () => this.resize())
+  }
+  // With tilt steering the left thumb is free: brake and handbrake move there.
+  // Moving a pressed button ends its pointer capture and so releases it.
+  steering(tilted) {
+    if (document.body.classList.contains('tilting') === tilted) return
+    document.body.classList.toggle('tilting', tilted)
+    const [hand, brake] = ['Space', 'KeyS'].map(code => $('#touch [data-press="' + code + '"]'))
+    if (tilted) $('#touch .left').append(brake, hand)
+    else $('#touch .right').prepend(hand, brake)
   }
   clearMessages() {
     this.notice = this.headline = 0
@@ -548,6 +559,7 @@ export class Hud {
   update(c, game, h) {
     const { traffic, tier, damage, arrest, keys } = game
     this.age += h
+    if (game.tilt.active) this.leanMark.style.transform = 'translateX(' + -game.tilt.value * 50 + 'px)'
     this.comics = this.comics.filter(v => {
       v.age += h
       const p = v.point.clone()

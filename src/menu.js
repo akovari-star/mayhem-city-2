@@ -5,6 +5,8 @@ import { places, district } from './map.js'
 import { units } from './navigation.js'
 import { $, icon } from './hud.js'
 import { t, language, number, pounds, decimal, tagline } from './i18n.js'
+import { hasTouch } from './touch.js'
+import { RANGES, Tilt } from './tilt.js'
 const tabs = ['Pause', 'Garage', 'City map', 'Controls', 'Settings']
 const bindings = [
   ['Drive & steer', 'W A S D', '↑ ← ↓ →'],
@@ -42,6 +44,11 @@ export function preferences() {
     assist: 1,
     slowmo: true,
     devHud: false,
+    // Phones: steer with the arrow buttons or by tilting. tiltZero is the lean
+    // in degrees that counts as straight ahead.
+    steering: 'buttons',
+    tiltSpeed: 1,
+    tiltZero: 0,
   }
   try {
     const saved = JSON.parse(localStorage.getItem(storage) || '{}')
@@ -49,6 +56,9 @@ export function preferences() {
       if (typeof saved?.[key] === typeof defaults[key]) defaults[key] = saved[key]
     }
     if (defaults.language !== 'en') defaults.language = 'hu'
+    if (defaults.steering !== 'tilt') defaults.steering = 'buttons'
+    if (!RANGES[defaults.tiltSpeed]) defaults.tiltSpeed = 1
+    if (!(Math.abs(defaults.tiltZero) <= 30)) defaults.tiltZero = 0
     return defaults
   } catch {
     return defaults
@@ -71,6 +81,13 @@ function bindingsList(arr) {
   return arr
     .map(([k, a, b]) => row(k, '<kbd>' + t(a) + '</kbd>' + (b ? ' &nbsp; <kbd>' + b + '</kbd>' : '')))
     .join('')
+}
+// Say why tilt steering is missing or not working, only on touch devices.
+function tiltNote(g) {
+  const note =
+    g.tilt.problem ||
+    (hasTouch() && !window.isSecureContext ? 'Tilt steering needs a secure (https) address.' : '')
+  return note && '<p class="note" role="status">' + t(note) + '</p>'
 }
 // The insurer's itemised claim: what was billed, by category, and the
 // highlights of the session.
@@ -128,7 +145,16 @@ export class Menu {
           $('[data-setting="language"]').focus({ preventScroll: true })
           return
         }
-        if (setting === 'quality') g.quality((g.settings.quality + 1) % 3)
+        if (setting === 'steering') {
+          const tilt = g.settings.steering !== 'tilt'
+          g.settings.steering = tilt ? 'tilt' : 'buttons'
+          // Must stay the first call here: iOS ties its prompt to this tap.
+          if (tilt) g.tilt.enable()
+          else g.tilt.stop()
+          g.hud.steering(g.tilt.active)
+        } else if (setting === 'tiltSpeed') g.settings.tiltSpeed = (g.settings.tiltSpeed + 1) % 3
+        else if (setting === 'tiltZero') g.tilt.centre()
+        else if (setting === 'quality') g.quality((g.settings.quality + 1) % 3)
         else if (setting === 'assist') {
           g.settings.assist = g.settings.assist === 1 ? 0.5 : g.settings.assist === 0.5 ? 0 : 1
           g.car.assist = g.settings.assist
@@ -178,6 +204,8 @@ export class Menu {
     $('#hud').hidden = false
     $('#touch').hidden = false
     this.game.paused = false
+    this.game.awake.set(true)
+    this.game.guard()
     this.game.audio.fade()
     this.game.prev = performance.now()
     this.game.clearInputs()
@@ -185,16 +213,23 @@ export class Menu {
   }
   open(i = 0) {
     if (this.index === 5 && this.game.arrest >= 4) i = 5
-    const g = this.game,
-      c = g.car
-    this.index = i
+    const g = this.game
     g.paused = true
+    g.awake.set(false)
     g.clearInputs()
     g.audio.fade(true)
     $('#overlay').hidden = false
     $('#hud').hidden = true
     $('#touch').hidden = true
-    $('#overlay').scrollTop = 0
+    // Changing a setting renders the page again. Stay where the player was.
+    const scrolled = this.index === i ? $('#overlay').scrollTop : 0
+    this.index = i
+    this.render(i)
+    $('#overlay').scrollTop = scrolled
+  }
+  render(i) {
+    const g = this.game,
+      c = g.car
     document.body.classList.remove('idle')
     const nav = $('#overlay nav')
     nav.hidden = i === 5
@@ -261,11 +296,19 @@ export class Menu {
         this.select(j)
       }
     } else if (i === 3) {
-      el.innerHTML = `<div class="split"><div><div class="eyebrow">${t(baby ? 'Baby mode' : 'The Highway Code')}</div><h1>${t('Controls')}</h1><p>${t(baby ? 'Drive through the golden stars!' : 'Explore freely. Take a jump, clip a fruit stall or find out what the council paid for those traffic lights.')}</p><p>${t(baby ? 'Take your time. People hop aside and nobody chases you. Let go of the accelerator to slow down. Pick Repair to fix your car.' : 'One star is a warning. At two, a patrol heads your way. Ten stars means six units. Drive legally to lose stars or get out of sight. You’re caught after four seconds boxed in, or eight stopped beside a single patrol.')}</p></div><div>${bindingsList(baby ? bindings.filter(([label]) => label !== 'Handbrake') : bindings)}</div></div>`
+      el.innerHTML = `<div class="split"><div><div class="eyebrow">${t(baby ? 'Baby mode' : 'The Highway Code')}</div><h1>${t('Controls')}</h1><p>${t(baby ? 'Drive through the golden stars!' : 'Explore freely. Take a jump, clip a fruit stall or find out what the council paid for those traffic lights.')}</p><p>${t(baby ? 'Take your time. People hop aside and nobody chases you. Let go of the accelerator to slow down. Pick Repair to fix your car.' : 'One star is a warning. At two, a patrol heads your way. Ten stars means six units. Drive legally to lose stars or get out of sight. You’re caught after four seconds boxed in, or eight stopped beside a single patrol.')}</p>${hasTouch() ? '<p>' + t('On a phone, the pedals can be held for as long as you like. In Settings you can switch from the arrow buttons to tilting: turn the phone like a steering wheel.') + '</p>' : ''}</div><div>${bindingsList(baby ? bindings.filter(([label]) => label !== 'Handbrake') : bindings)}</div></div>`
     } else if (i === 4) {
+      const { steering, tiltSpeed, tiltZero } = g.settings
       const settings = [
         ['language', 'Language', language === 'hu' ? 'Magyar' : 'English'],
         ['baby', 'Baby mode'],
+        ...(Tilt.supported() ? [['steering', 'Steering', steering === 'tilt' ? 'Tilt' : 'Buttons']] : []),
+        ...(g.tilt.active
+          ? [
+              ['tiltSpeed', 'Tilt sensitivity', ['Gentle', 'Normal', 'Quick'][tiltSpeed]],
+              ['tiltZero', 'Straight ahead: hold and tap', decimal(tiltZero) + '°'],
+            ]
+          : []),
         ['quality', 'Graphics', ['Performance', 'Balanced', 'High'][g.settings.quality]],
         ['dusk', 'Time of day', g.settings.dusk ? 'Dusk' : 'Daylight'],
         ['adaptive', 'Adaptive resolution'],
@@ -285,7 +328,7 @@ export class Menu {
               ['flashing', 'Flashing effects'],
             ]),
       ]
-      el.innerHTML = `<div class="split"><div><div class="eyebrow">${g.stage.renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'} • Rapier 3D</div><h1>${t('Settings')}</h1><p>${t('Preferences are saved in this browser.')}</p><p>${t('In Baby mode, cars drive more slowly and people hop aside. Cars can still get dented and street furniture can topple. Collect stars without penalties or chases.')}</p></div><div>${settings.map(([k, title, val]) => `<button class="setting row" data-setting="${k}" ${k === 'baby' ? 'aria-pressed="' + baby + '"' : ''}><span>${t(title)}</span><span>${t(val || (g.settings[k] ? 'On' : 'Off'))}</span></button>`).join('')}</div></div>`
+      el.innerHTML = `<div class="split"><div><div class="eyebrow">${g.stage.renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'} • Rapier 3D</div><h1>${t('Settings')}</h1><p>${t('Preferences are saved in this browser.')}</p><p>${t('In Baby mode, cars drive more slowly and people hop aside. Cars can still get dented and street furniture can topple. Collect stars without penalties or chases.')}</p></div><div>${Tilt.supported() ? '' : tiltNote(g)}${settings.map(([k, title, val]) => `<button class="setting row" data-setting="${k}" ${k === 'baby' ? 'aria-pressed="' + baby + '"' : ''}><span>${t(title)}</span><span>${t(val || (g.settings[k] ? 'On' : 'Off'))}</span></button>${k === 'steering' ? tiltNote(g) : ''}`).join('')}</div></div>`
     } else {
       el.innerHTML = `<div class="split"><div><div class="eyebrow">${t('Mayhem City Police • Arrest report')}</div><h1>${language === 'hu' ? 'El' : 'Nick'}<span style="color:var(--yellow)">${language === 'hu' ? 'kaptak.' : 'ed.'}</span></h1>
    <p>${t(g.outcome)}</p><div class="actions">${button('Back to the city', 'restart', true)}</div></div><div><h2>${t('Exhibit A')}</h2>

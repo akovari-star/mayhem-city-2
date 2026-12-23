@@ -12,6 +12,55 @@
   --bold: Anton, Impact, sans-serif;
   --s: 1;
   --margin: 30px;
+  /* Notch, rounded corners and home indicator in a full-screen web app. */
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --top: max(var(--margin), calc(var(--sat) + 4px));
+  --right: max(var(--margin), var(--sar));
+  --left: max(var(--margin), var(--sal));
+  /* How far the bottom row moves up to clear the home indicator. */
+  --lift: max(0px, calc(var(--sab) - 8px));
+}
+/* Native gestures. Safari needs the prefixed properties; the callout and tap
+   highlight exist only on iOS. src/touch.js cancels what CSS cannot. */
+html {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body,
+button {
+  -webkit-user-select: none;
+  user-select: none;
+}
+img,
+svg,
+canvas,
+a {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+button img,
+button svg {
+  pointer-events: none;
+}
+input:not([type='range']),
+textarea,
+select,
+[contenteditable]:not([contenteditable='false']) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+  touch-action: manipulation;
+  /* Safari zooms in on focus below 16px. */
+  font-size: max(16px, 1em);
 }
 * {
   box-sizing: border-box;
@@ -19,7 +68,8 @@
 body {
   font-family: Barlow, sans-serif;
   color: white;
-  user-select: none;
+  position: fixed;
+  inset: 0;
   touch-action: none;
   overscroll-behavior: none;
   cursor: default;
@@ -38,6 +88,7 @@ body.idle {
 }
 #display canvas {
   display: block;
+  touch-action: none;
 }
 #vignette {
   pointer-events: none;
@@ -113,8 +164,11 @@ button:focus-visible {
 button svg {
   display: block;
 }
-button:hover {
-  color: var(--yellow);
+/* A touch would leave the hover colour behind. */
+@media (hover: hover) {
+  button:hover {
+    color: var(--yellow);
+  }
 }
 [hidden] {
   display: none !important;
@@ -130,8 +184,8 @@ button:hover {
   transform: scale(var(--s));
 }
 .brand {
-  top: var(--margin);
-  left: var(--margin);
+  top: var(--top);
+  left: var(--left);
   transform-origin: top left;
   filter: drop-shadow(0 3px 4px #0006);
 }
@@ -153,8 +207,8 @@ button:hover {
     0 1px 2px #111;
 }
 .status {
-  right: var(--margin);
-  top: var(--margin);
+  right: var(--right);
+  top: var(--top);
   transform-origin: top right;
   display: flex;
   align-items: flex-start;
@@ -282,8 +336,8 @@ button:hover {
   height: 22px;
 }
 .nav {
-  bottom: var(--margin);
-  left: var(--margin);
+  bottom: calc(var(--margin) + var(--lift));
+  left: var(--left);
   transform-origin: bottom left;
   display: grid;
   justify-items: center;
@@ -314,8 +368,8 @@ button:hover {
   color: var(--yellow);
 }
 .dials {
-  bottom: var(--margin);
-  right: var(--margin);
+  bottom: calc(var(--margin) + var(--lift));
+  right: var(--right);
   transform-origin: bottom right;
   width: 249px;
   height: 240px;
@@ -390,7 +444,7 @@ button:hover {
   transition: width 0.18s;
 }
 #hint {
-  bottom: calc(var(--margin) + 1px);
+  bottom: calc(var(--margin) + 1px + var(--lift));
   left: 50%;
   transform: translateX(-50%) scale(var(--s));
   transform-origin: bottom center;
@@ -530,11 +584,12 @@ kbd.held,
   place-items: center;
   z-index: 10;
   overflow: auto;
-  padding: 3vh 4vw;
+  padding: max(3vh, var(--sat)) max(4vw, var(--sar)) max(3vh, var(--sab)) max(4vw, var(--sal));
   touch-action: pan-y;
+  overscroll-behavior: contain;
 }
 #overlay section {
-  width: min(980px, 90vw);
+  width: min(980px, 90vw, 100%);
   position: relative;
 }
 #overlay nav {
@@ -751,7 +806,7 @@ p {
 }
 #touch > div {
   position: absolute;
-  bottom: 14px;
+  bottom: calc(14px + var(--lift));
   display: flex;
   align-items: flex-end;
   gap: 10px;
@@ -772,10 +827,10 @@ p {
   color: #171a1f;
 }
 #touch .left {
-  left: 16px;
+  left: max(16px, var(--sal));
 }
 #touch .right {
-  right: 16px;
+  right: max(16px, var(--sar));
 }
 #touch .right button:last-child {
   height: 94px;
@@ -784,7 +839,7 @@ p {
 #touch #quick {
   left: 50%;
   transform: translateX(-50%);
-  bottom: 10px;
+  bottom: calc(10px + var(--lift));
 }
 #touch #quick button {
   min-width: 38px;
@@ -795,6 +850,40 @@ p {
   width: 24px;
   height: 24px;
 }
+/* Tilt steering: the arrows go, a marker shows the steering, and the brake
+   and handbrake sit under the free left thumb. */
+.tilting #touch [data-press='KeyA'],
+.tilting #touch [data-press='KeyD'],
+#touch #lean {
+  display: none;
+}
+.tilting #touch #lean {
+  display: block;
+  left: 50%;
+  bottom: calc(58px + var(--lift));
+  width: 108px;
+  height: 8px;
+  margin-left: -54px;
+  border-radius: 4px;
+  background:
+    linear-gradient(#fffc, #fffc) center / 2px 100% no-repeat,
+    #101620b3;
+}
+#lean i {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 8px;
+  height: 14px;
+  margin-left: -4px;
+  border-radius: 3px;
+  background: var(--yellow);
+}
+#overlay .note {
+  margin: 8px 0;
+  border-left: 3px solid var(--yellow);
+  padding-left: 12px;
+}
 @media (pointer: coarse) {
   #touch {
     display: block;
@@ -804,13 +893,13 @@ p {
   }
   .nav,
   .dials {
-    bottom: 116px;
+    bottom: calc(116px + var(--lift));
   }
   .nav {
-    left: 14px;
+    left: max(14px, var(--sal));
   }
   .dials {
-    right: 14px;
+    right: max(14px, var(--sar));
   }
   #hud > .nav,
   #hud > .dials {
@@ -850,7 +939,10 @@ p {
     font-size: 22px;
   }
   #touch #quick {
-    bottom: 87px;
+    bottom: calc(87px + var(--lift));
+  }
+  .tilting #touch #lean {
+    bottom: calc(135px + var(--lift));
   }
   #touch button {
     min-width: 48px;
@@ -891,7 +983,7 @@ p {
   }
   .nav,
   .dials {
-    bottom: 93px;
+    bottom: calc(93px + var(--lift));
   }
   #touch button {
     height: 52px;
@@ -1083,7 +1175,7 @@ p {
 @media (pointer: coarse) and (max-width: 700px) {
   .nav,
   .dials {
-    bottom: 143px;
+    bottom: calc(143px + var(--lift));
   }
 }
 
@@ -1261,10 +1353,10 @@ html:lang(hu) .mapPanel .action {
     gap: 6px;
   }
   #touch .left {
-    left: 10px;
+    left: max(10px, var(--sal));
   }
   #touch .right {
-    right: 10px;
+    right: max(10px, var(--sar));
   }
 }
 
@@ -1396,7 +1488,7 @@ html:lang(hu) #overlay h1.hunt {
 }
 #replay .tag {
   position: absolute;
-  top: 22px;
+  top: max(22px, var(--sat));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -1428,7 +1520,7 @@ html:lang(hu) #overlay h1.hunt {
 #replay .bar {
   position: absolute;
   left: 50%;
-  bottom: 20px;
+  bottom: calc(20px + var(--lift));
   transform: translateX(-50%);
   width: min(1040px, 94vw);
   background: #121622e6;
@@ -1557,6 +1649,8 @@ canvas.dashcam {
   padding: 24px;
 }
 #halt pre {
+  -webkit-user-select: text;
+  user-select: text;
   white-space: pre-wrap;
   font: 12px ui-monospace, Menlo, monospace;
   opacity: 0.7;

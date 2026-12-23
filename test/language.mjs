@@ -68,22 +68,34 @@ try {
     if (overflow > 1 || items.length) console.log(label, { overflow, items })
     assert.ok(overflow <= 1, 'horizontal menu overflow ' + label)
   }
-  const canvases = () =>
-    page.evaluate(() => {
+  // Redrawing the same texture moves a few pixels by one shade, so this counts
+  // the pixels that changed visibly since the copy called `name`.
+  const keepMaps = name =>
+    page.evaluate(name => {
       const { art, advert, interior } = game.city
-      return [art.signs, advert, interior].map(m => {
+      window.maps ??= {}
+      window.maps[name] = [art.signs, advert, interior].map(m => {
         const c = m.map.image
-        const a = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
-        let h = 0
-        for (let i = 0; i < a.length; i += 20) h = Math.imul(h ^ a[i], 16777619)
-        return h
+        return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.slice()
       })
-    })
+    }, name)
+  const changed = (a, b) =>
+    page.evaluate(
+      ([a, b]) =>
+        window.maps[a].map((data, k) => {
+          const other = window.maps[b][k]
+          let n = 0
+          for (let i = 0; i < data.length; i += 4)
+            if ([0, 1, 2, 3].some(j => Math.abs(data[i + j] - other[i + j]) > 2)) n++
+          return n
+        }),
+      [a, b]
+    )
   await locale('hu')
   await check('.brand small', 'A KRESZ csak ajánlás.')
   await check('#area span', 'Belváros')
   await shot('hu')
-  const huMaps = await canvases()
+  await keepMaps('hu')
   await click('#pause')
   const huTitles = ['Teaszünet.', 'Válassz autót!', 'Válassz úti célt!', 'Irányítás', 'Beállítások']
   for (let i = 0; i < 5; i++) {
@@ -95,9 +107,9 @@ try {
   await click('[data-setting="language"]')
   await check('#content h1', 'Settings')
   await locale('en')
-  const enMaps = await canvases()
+  await keepMaps('en')
   assert.ok(
-    huMaps.every((a, i) => a !== enMaps[i]),
+    (await changed('hu', 'en')).every(n => n > 1000),
     'all scene texture atlases should change'
   )
   await tab(2)
@@ -121,7 +133,8 @@ try {
   await check('#callout', 'Központ – Próbálta már valaki szépen megkérni, hogy álljon meg?')
   await check('#report', 'FIGYELMEZTETÉS')
   assert.ok((await page.locator('#comicLayer').textContent()).includes('Ejnye.'))
-  assert.deepEqual(await canvases(), huMaps)
+  await keepMaps('back')
+  assert.deepEqual(await changed('hu', 'back'), [0, 0, 0])
   assert.ok(
     await page.evaluate(
       () =>

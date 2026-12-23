@@ -27,7 +27,10 @@ export function browserBinary() {
     dir = dirname(dir)
   }
 }
-export async function launch() {
+// Playwright's Chromium draws WebGL in software on a Mac, far too slowly for the
+// game. Pass these to test the WebGL version on the graphics card.
+export const WEBGL = process.platform === 'darwin' ? ['--use-angle=metal'] : []
+export async function launch(extra = []) {
   return chromium.launch({
     executablePath: browserBinary(),
     headless: true,
@@ -39,6 +42,7 @@ export async function launch() {
             '--enable-unsafe-swiftshader',
             '--disable-background-timer-throttling',
             '--disable-renderer-backgrounding',
+            ...extra,
           ],
   })
 }

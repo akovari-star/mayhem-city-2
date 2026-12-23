@@ -14,6 +14,13 @@ A játékhoz nyisd meg a **MAYHEM CITY 2.html** fájlt. Internetkapcsolat nélk�
 - **T** visszajátszás, közben **C** kamera, **1/2/3** sebesség, **←/→** léptetés. **Q** lassítás üldözésen kívül, **F2** teljesítményadatok.
 - A baba módban lassabban gyorsulsz, a gyalogosok félreugranak, és a rendőrök nem üldöznek. Az autók sérülhetnek, a tárgyakat fel lehet dönteni.
 
+## Telefonon és táblagépen
+
+- A pedálok és a nyilak bármeddig nyomva tarthatók, több ujjal egyszerre is. Játék közben nincs helyi menü, kijelölés, görgetés vagy nagyítás, a képernyő nem alszik el. Androidon a vissza gesztus szünetet nyit.
+- **Döntéses kormányzás:** Beállítások → Kormányzás → Döntés. A telefont kell kormányként forgatni. A fék és a csúszás ilyenkor a bal hüvelykujj alá kerül. Itt állítható az érzékenység és az is, melyik tartás számít egyenesnek. Az iPhone minden indításkor kérhet engedélyt a mozgásérzékelőhöz; ilyenkor a játék a szünet menüben vár.
+- **Telepítés:** a `dist` mappa a telepíthető, internet nélkül is induló változat. Saját **https** tárhelyről kell megnyitni, majd iPhone-on a Megosztás → Főképernyőhöz adás, Androidon az Alkalmazás telepítése menüponttal lehet feltenni. A döntés és az offline indulás sima http címen nem működik, ezt a böngészők tiltják.
+- **Kipróbálás a saját wifin:** az `npm run phone` https-en szolgálja ki a játékot, és kiírja a telefonon megnyitandó címet. A tanúsítvány saját készítésű, ezért a telefon egyszer figyelmeztet, és az offline indulás itt nem próbálható ki. A futás alatt a hálózat többi gépe is eléri a játékot.
+
 ## Üldözés
 
 Az első csillag figyelmeztetés. Két csillagtól a városban járőröző autók indulnak utánad, tíznél akár hatan. A rendőrök a forgalmat a szabad szembesávban is kikerülhetik. Ha beszorítanak, négy másodperced van kitörni. Egy közeli járőr is elfoghat, ha nyolc másodpercig állva maradsz. A szabályos vezetés csökkenti a körözést. A meneküléshez távolodj el attól a helytől, ahol utoljára láttak, és maradj látótávolságon kívül.
@@ -26,6 +33,9 @@ A projekt könyvtárában Node.js 22-vel, friss telepítéskor az `npm ci` után
 | --- | --- |
 | `npm run lint` | Forráskód |
 | `npm test` | Járműfizika, drift, hátracsúszás, károk, útvonalak, forgalom, rendőrök |
+| `npm run test:touch` | Érintés: hosszú nyomás, több ujj, kétperces gáz, nagyítás, szövegmezők |
+| `npm run test:webkit` | Érintés és döntés a Mac saját WebKitjében (macOS, Xcode parancssori eszközök) |
+| `npm run test:pwa` | Telepíthető változat, indulás szerver nélkül (macOS, `npm run build` után) |
 | `npm run test:release` | Offline változat, WebGPU, WebGL és érintés |
 | `npm run test:mc2` | Visszajátszás szabad vezetés közben |
 | `node test/pursuit.mjs`, `node test/world.mjs` | Üldözés, elfogás, menekülés és városi események |
@@ -44,5 +54,7 @@ Drive with **WASD** or the arrow keys. Hold **S** to brake and then reverse. Tur
 **R** repairs the car, **F** returns it to the road, **V** opens the garage and **M** opens the map. **H** sounds the horn. Press **C** to change views, hold **X** to look back, or drag to look around. **L** changes lighting, **B** toggles sound and **Esc** pauses. **T** opens replay with **C** for cameras, **1/2/3** for speed and **←/→** to step. **Q** slows time outside pursuits. **F2** shows performance data.
 
 One star is a warning. At two stars a patrol sets off, rising to six units at ten stars. Officers can use an empty oncoming lane to pass queues. You have four seconds to break out of a cordon. A single nearby officer can arrest you if you stay put for eight seconds. Drive legally to lose stars or get away from the last sighting and stay out of view. In Baby mode, acceleration is gentler, pedestrians jump aside and police leave you alone. Vehicles and street furniture still take damage.
+
+On a phone, pedals and arrows can be held for as long as you like, with several fingers at once. For tilt steering choose Settings → Steering → Tilt and turn the phone like a steering wheel. You can set the sensitivity and which way of holding it counts as straight ahead. The `dist` folder is the installable, offline version: serve it from your own **https** address and add it to the home screen. Browsers allow neither tilt data nor offline copies on plain http. `npm run phone` serves the game over https on your own Wi-Fi with a self-signed certificate, visible to other devices on that network while it runs. Browsers do not store the offline copy with such a certificate.
 
 Use Node.js 22 and run `npm ci` on a fresh checkout. Run `npm run dev` for http://127.0.0.1:5184/ and `npm run build` to rebuild the offline game. Run `npm test` for physics and simulation, `npm run test:release` for the offline build and `npm run test:mc2` for replay with the development server running. Browser tests use Playwright Chromium.
