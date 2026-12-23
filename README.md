@@ -2,7 +2,9 @@
 
 *Traffic laws are merely suggestions.*
 
-A 3D driving game for the browser. Download **MAYHEM-CITY-2.html** from the [latest release](https://github.com/akovari-star/mayhem-city-2/releases/latest) and open it. It works offline, without an account or a server. The game starts in English; the **HU** button at the top right switches to Hungarian, and the browser remembers your choice.
+**[▶ Play in the browser](https://akovari-star.github.io/mayhem-city-2/)**
+
+A 3D driving game for computers, phones and tablets. To keep a copy, download **MAYHEM-CITY-2.html** from the [latest release](https://github.com/akovari-star/mayhem-city-2/releases/latest) and open it. It works offline, without an account or a server. The game starts in English; the **HU** button at the top right switches to Hungarian, and the browser remembers your choice.
 
 ![Night pursuit](docs/screenshots/en-night-pursuit.jpg)
 
@@ -18,7 +20,7 @@ A 3D driving game for the browser. Download **MAYHEM-CITY-2.html** from the [lat
 
 - Pedals and arrows can be held for as long as you like, with several fingers at once. While driving there is no context menu, selection, scrolling or zooming, and the screen stays on. On Android the back gesture pauses.
 - **Tilt steering:** Settings → Steering → Tilt, then turn the phone like a steering wheel. The brake and the handbrake move under your left thumb. You can set the sensitivity and which way of holding the phone counts as straight ahead. An iPhone may ask for motion access at every start; the game then waits in the pause menu.
-- **Installing:** the `dist` folder is the installable version that also starts offline. Serve it from your own **https** address, then use Share → Add to Home Screen on an iPhone or Install app on Android. Browsers allow neither tilt data nor offline copies on plain http.
+- **Installing:** open the [online version](https://akovari-star.github.io/mayhem-city-2/), then use Share → Add to Home Screen on an iPhone or Install app on Android. It then also starts offline. To host it yourself, serve the `dist` folder from an **https** address; browsers allow neither tilt data nor offline copies on plain http.
 - **Trying it on your own Wi-Fi:** `npm run phone` serves the game over https and prints the address to open. The certificate is self-signed, so the phone shows a warning once and does not store the offline copy. Other devices on the network can open the game while it runs.
 
 ## Pursuits
