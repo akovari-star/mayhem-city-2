@@ -72,7 +72,7 @@ try {
     const g = game
     g.paused = true
     for (let j = 0; j < 390; j++) g.fx.update(0.05, g.car.pos, g.city.near)
-    return g.fx.impressions.length === 0 && g.fx.pools.impression.mesh.count === 0
+    return g.fx.impressions.length === 0 && g.fx.pools.impression.count === 0
   })
   assert.ok(expired)
   assert.equal(errors, 0)

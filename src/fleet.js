@@ -452,6 +452,19 @@ export class FleetRenderer {
       }
     }
   }
+  // One part of every material a wreck can have, for Stage.prepare.
+  wreckParts() {
+    const parts = new Map()
+    for (const type in fleet)
+      for (const [{ geometry, material, mesh }] of this.pools[type + true]) {
+        if (parts.has(material)) continue
+        const part = new T.Mesh(geometry, material)
+        part.castShadow = mesh.castShadow
+        part.receiveShadow = true
+        parts.set(material, part)
+      }
+    return [...parts.values()]
+  }
   // Paint and bodywork normally share instanced meshes. Clone only wrecks
   // inside the detail radius. Rebuild them from their contact history on return.
   drawWreck(it) {
@@ -462,11 +475,11 @@ export class FleetRenderer {
       this.wrecks.set(it, group)
       this.stage.scene.add(group)
       for (const [pool, tint] of this.pools[it.type + true]) {
-        const source = pool.mesh
-        const part = new T.Mesh(source.geometry.clone(), tint ? source.material.clone() : source.material)
+        const { geometry, material, mesh } = pool
+        const part = new T.Mesh(geometry.clone(), tint ? material.clone() : material)
         part.userData.tint = tint
-        part.userData.original = source.geometry.attributes.position.array
-        part.castShadow = source.castShadow
+        part.userData.original = geometry.attributes.position.array
+        part.castShadow = mesh.castShadow
         part.receiveShadow = true
         group.add(part)
       }

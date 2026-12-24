@@ -193,6 +193,17 @@ export class Effects {
       it.mesh.geometry.dispose()
     }
   }
+  // One panel of every material the way detach() draws it, for Stage.prepare.
+  looseParts(panels) {
+    const parts = new Map()
+    for (const { geometry, material } of panels) {
+      if (parts.has(material)) continue
+      const part = new T.Mesh(geometry.toNonIndexed(), material.clone())
+      part.castShadow = part.receiveShadow = true
+      parts.set(material, part)
+    }
+    return [...parts.values()]
+  }
   detach(car, id, obj) {
     // Use the dented render mesh on a separate rigid body. Door shells share
     // the body's vertex layout, so bounds are computed on indexed faces only.

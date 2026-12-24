@@ -38,6 +38,7 @@ Use Node.js 22 and run `npm ci` on a fresh checkout. `npm run dev` starts the de
 | `npm run test:touch` | Touch: long presses, several fingers, a two-minute hold, zooming, text fields |
 | `npm run test:webkit` | Touch and tilt in the Mac's own WebKit (macOS, Xcode command line tools) |
 | `npm run test:pwa` | Installable version, start without a server (macOS, after `npm run build`) |
+| `npm run test:boot` | Loading bar, and no shader built during a drive |
 | `npm run test:release` | Offline version with WebGPU, WebGL and touch |
 | `npm run test:mc2` | Replay during free driving |
 | `node test/pursuit.mjs`, `node test/world.mjs` | Pursuit, arrest, escape and city events |

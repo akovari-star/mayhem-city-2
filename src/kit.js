@@ -1,20 +1,34 @@
 import * as T from 'three/webgpu'
+import {
+  Fn,
+  attribute,
+  mat4,
+  materialColor,
+  normalLocal,
+  positionLocal,
+  transformNormal,
+  varyingProperty,
+  vec4,
+} from 'three/tsl'
 import { V, Q, Y } from './sim.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 export { T }
 export const PI = Math.PI,
   half = PI / 2
-export function canvas(w, h, paint, raw = false) {
+export function canvas(w, h, paint, raw = false, readBack = raw) {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
-  const g = c.getContext('2d', { willReadFrequently: raw })
+  const g = c.getContext('2d', { willReadFrequently: readBack })
   paint(g, w, h, c)
   const tex = new T.CanvasTexture(c)
   tex.colorSpace = raw ? T.NoColorSpace : T.SRGBColorSpace
   tex.anisotropy = 8
   return tex
 }
+// For a painter that reads its own pixels. A canvas on the graphics card would
+// stop and wait for them, about 0.1 s for each house front.
+export const readableCanvas = (w, h, paint) => canvas(w, h, paint, false, true)
 // Render new lettering into existing GPU textures without rebuilding
 // meshes or losing the active simulation when the player switches language.
 export function letteredCanvas(w, h, paint) {
@@ -179,43 +193,85 @@ export class Batch {
 }
 const identity = new Q(),
   tempScale = new V()
+// Three's own InstancedMesh builds its shaders again for every mesh, although
+// they only differ in a name: over 500 for this city, and seconds of loading.
+// Here the place and tint of a copy are ordinary geometry attributes, so all
+// pools of a material share one shader. Three rows of the matrix are enough,
+// and keep the geometry within the eight vertex buffers WebGPU guarantees.
+const tint = varyingProperty('vec3', 'vPoolTint')
+const place = Fn(() => {
+  const [x, y, z] = ['poolX', 'poolY', 'poolZ'].map(name => attribute(name, 'vec4'))
+  const matrix = mat4(
+    vec4(x.x, y.x, z.x, 0),
+    vec4(x.y, y.y, z.y, 0),
+    vec4(x.z, y.z, z.z, 0),
+    vec4(x.w, y.w, z.w, 1)
+  )
+  normalLocal.assign(transformNormal(normalLocal, matrix))
+  tint.assign(attribute('poolTint', 'vec3'))
+  return matrix.mul(positionLocal).xyz
+})()
+const variants = new Map()
+// The version of a material that pools draw with. Change it together with the
+// original.
+export function pooled(material) {
+  let variant = variants.get(material)
+  if (!variant) {
+    // Not clone(): for node materials it leaves out the texture.
+    variant = new material.constructor()
+    for (const key of Object.keys(material))
+      if (key !== 'uuid' && key !== '_listeners') variant[key] = material[key]
+    variant.positionNode = place
+    variant.colorNode = materialColor.mul(vec4(tint, 1))
+    variants.set(material, variant)
+  }
+  return variant
+}
 // Reusable instance buffers. Only the active prefix is submitted to the GPU.
 export class Pool {
   constructor(scene, geo, mat, capacity, shadow = true, receive = true) {
-    // Three r180 places up to 1000 transforms in a uniform block. Some WebGL2
-    // devices only allow 256 matrices (16 KiB). Larger arrays use attributes.
-    const length = scene.userData.gl && capacity > 256 ? Math.max(1001, capacity) : capacity
-    const o = (this.mesh = new T.InstancedMesh(geo, mat, length))
+    this.geometry = geo
+    this.material = mat
+    this.cap = capacity
+    this.count = 0
+    const g = new T.InstancedBufferGeometry()
+    g.setIndex(geo.index)
+    for (const name in geo.attributes) g.setAttribute(name, geo.attributes[name])
+    this.rows = ['poolX', 'poolY', 'poolZ', 'poolTint'].map((name, i) => {
+      const row = new T.InstancedBufferAttribute(new Float32Array(capacity * (i < 3 ? 4 : 3)), i < 3 ? 4 : 3)
+      g.setAttribute(name, row)
+      return row
+    })
+    g.instanceCount = 0
+    const o = (this.mesh = new T.Mesh(g, pooled(mat)))
     o.frustumCulled = false
-    o.count = 0
     o.castShadow = shadow
     o.receiveShadow = receive
-    o.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    o.setColorAt(0, new T.Color(0xffffff))
-    o.instanceColor.setUsage(T.DynamicDrawUsage)
     scene.add(o)
-    this.cap = capacity
   }
   clear() {
-    this.mesh.count = 0
+    this.count = 0
   }
   push(x, y, z, q, sx = 1, sy = sx, sz = sx, c = 0xffffff) {
-    const o = this.mesh,
-      i = o.count
+    const i = this.count
     if (i >= this.cap) return
-    o.count++
-    o.setMatrixAt(i, local.compose(temp.set(x, y, z), q || identity, tempScale.set(sx, sy, sz)))
-    o.setColorAt(i, col.set(c))
+    this.count++
+    const e = local.compose(temp.set(x, y, z), q || identity, tempScale.set(sx, sy, sz)).elements
+    for (let r = 0; r < 3; r++) {
+      const a = this.rows[r].array
+      for (let j = 0; j < 4; j++) a[i * 4 + j] = e[j * 4 + r]
+    }
+    col.set(c).toArray(this.rows[3].array, i * 3)
   }
   flush() {
     const o = this.mesh
-    o.visible = o.count > 0
-    if (o.count) {
-      for (const a of [o.instanceMatrix, o.instanceColor]) {
-        a.clearUpdateRanges()
-        a.addUpdateRange(0, o.count * a.itemSize)
-        a.needsUpdate = true
-      }
+    o.visible = this.count > 0
+    o.geometry.instanceCount = this.count
+    if (!this.count) return
+    for (const row of this.rows) {
+      row.clearUpdateRanges()
+      row.addUpdateRange(0, this.count * row.itemSize)
+      row.needsUpdate = true
     }
   }
 }

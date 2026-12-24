@@ -1,12 +1,13 @@
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
-import { T, half, canvas } from './kit.js'
+import { T, half, canvas, pooled } from './kit.js'
 import { pass, vec4, uv, float, texture, reflector, screenUV, positionWorld } from 'three/tsl'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { heavens, graphics, evening } from './surfaces.js'
 import { V, clamp, damp, angle, R } from './sim.js'
 export class Stage {
-  async init() {
+  // step(done) reports finished work to the loading bar.
+  async init(step) {
     const gl = new URLSearchParams(location.search).has('gl')
     this.renderer = new T.WebGPURenderer({
       antialias: true,
@@ -22,9 +23,10 @@ export class Stage {
     renderer.shadowMap.type = T.PCFSoftShadowMap
     document.querySelector('#display').append(renderer.domElement)
     const scene = (this.scene = new T.Scene())
-    scene.userData.gl = !renderer.backend.isWebGPUBackend
     const camera = (this.camera = new T.PerspectiveCamera(54, 1, 0.08, 1280))
+    await step(0.35)
     const { sky, env } = (this.day = heavens())
+    await step(0.55)
     scene.background = sky
     // Keep the environment texture identity stable. A new node would invalidate
     // every PBR shader when switching between daylight and dusk on WebGL2.
@@ -33,7 +35,7 @@ export class Stage {
     scene.environmentIntensity = 0.78
     scene.backgroundIntensity = 0.96
     scene.fog = new T.FogExp2(0xdce9f2, 0.00295)
-    this.art = graphics()
+    this.art = await graphics(done => step(0.55 + 0.45 * done))
     const road = this.art.road
     const wet = new T.MeshStandardNodeMaterial()
     for (let k of [
@@ -127,7 +129,7 @@ export class Stage {
     bounce.color.setHex(dusk ? 0x92acff : 0xffeed9)
     bounce.intensity = dusk ? 0.35 : 0.48
     this.headlamp.intensity = dusk ? 138 : 0
-    art.signs.emissiveIntensity = dusk ? 1.02 : 0.31
+    for (const mat of [art.signs, pooled(art.signs)]) mat.emissiveIntensity = dusk ? 1.02 : 0.31
     art.shop.emissiveIntensity = dusk ? 1.44 : 0.32
     for (const mat of art.facades) mat.emissiveIntensity = dusk ? 0.78 : 0
   }
@@ -230,6 +232,67 @@ export class Stage {
         .applyQuaternion(c.rot)
         .add(c.pos)
     } else sun.position.set(x - 22, 109, z + 93)
+  }
+  // The renderer builds a shader the first time it meets a material on a new
+  // kind of mesh, on the game's own thread. Left to the drive, the first frame
+  // froze for seconds, and the game stopped for a moment whenever a new kind of
+  // vehicle, prop or effect came into view. Draw everything once behind the
+  // title screen instead, a few shaders per frame.
+  // samples: meshes that only appear later, such as the parts of a wreck.
+  async prepare(samples, step) {
+    const { scene } = this
+    const state = [],
+      queue = [],
+      kinds = new Set()
+    // The first picture also builds the reflection, the glow and the sky.
+    let total = 20
+    scene.add(...samples)
+    scene.traverse(o => {
+      if (o.isLight) return
+      state.push([o, o.visible, o.frustumCulled, o.layers.mask])
+      o.visible = true
+      if (!o.isMesh) return
+      o.frustumCulled = false
+      // The road stays: drawing it is what renders the reflection.
+      if (o === this.road) return
+      o.layers.disableAll()
+      const kind = [
+        o.material.uuid,
+        o.receiveShadow,
+        !!o.geometry.index,
+        Object.keys(o.geometry.attributes),
+      ].join()
+      const cost = kinds.has(kind) ? 0.02 : 1
+      kinds.add(kind)
+      total += cost
+      queue.push([o, cost])
+    })
+    try {
+      this.draw()
+      let shown = [],
+        done = 20
+      while (queue.length) {
+        await step(done / total)
+        for (const o of shown) o.layers.disableAll()
+        shown = []
+        for (let cost = 0; queue.length && cost < 2;) {
+          const [o, c] = queue.pop()
+          o.layers.enable(0)
+          shown.push(o)
+          cost += c
+          done += c
+        }
+        this.draw()
+      }
+    } finally {
+      for (const [o, visible, culled, mask] of state) {
+        o.visible = visible
+        o.frustumCulled = culled
+        o.layers.mask = mask
+      }
+      scene.remove(...samples)
+    }
+    await step(1)
   }
   draw() {
     const high = this.quality === 2

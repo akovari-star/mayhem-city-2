@@ -23,6 +23,7 @@
     "play": "vite build && node scripts/package.mjs && vite preview",
     "test:mc2": "node test/replay.mjs",
     "test:reload": "node test/reload.mjs",
+    "test:boot": "node test/boot.mjs",
     "bench": "node test/bench.mjs"
   },
   "dependencies": {

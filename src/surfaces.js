@@ -1,5 +1,5 @@
 import { t } from './i18n.js'
-import { T, canvas, letteredCanvas, tile, flat, material, shadowMap, glowMap } from './kit.js'
+import { T, canvas, readableCanvas, letteredCanvas, tile, flat, material, shadowMap, glowMap } from './kit.js'
 import { random, clamp, mix, TAU } from './sim.js'
 const rng = random(26182)
 const lut = Float32Array.from({ length: 65536 }, rng)
@@ -325,7 +325,7 @@ function paving() {
 function facade(style) {
   let glass = style < 3
   const map = tile(
-    canvas(512, 1024, (g, w, h) => {
+    readableCanvas(512, 1024, (g, w, h) => {
       const palette = ['#317796', '#586779', '#78adc0', '#e3d3bd', '#bd7960', '#dfded8', '#b6a48e', '#dfc09e']
       g.fillStyle = palette[style]
       g.fillRect(0, 0, w, h)
@@ -540,7 +540,8 @@ function shopWindow() {
     emissiveIntensity: 0.32,
   })
 }
-export function graphics() {
+// step(done) reports finished textures and lets the loading bar move.
+export async function graphics(step) {
   const ripple = tile(
     canvas(
       256,
@@ -561,6 +562,7 @@ export function graphics() {
       true
     )
   )
+  await step(0.1)
   const turf = tile(
     canvas(512, 512, (g, w, h) => {
       pixels(g, w, h, (x, y, p, i) => {
@@ -580,6 +582,7 @@ export function graphics() {
       }
     })
   )
+  await step(0.3)
   const atlas = letteredCanvas(2048, 1280, g => {
     signs.forEach(([source, bg, fg], i) => {
       const s = t(source)
@@ -649,11 +652,20 @@ export function graphics() {
     polygonOffset: true,
     polygonOffsetFactor: -1,
   })
+  const shop = shopWindow()
+  const road = asphalt()
+  await step(0.5)
+  const pave = paving()
+  const facades = []
+  for (let i = 0; i < 8; i++) {
+    facades.push(facade(i))
+    await step(0.52 + (i + 1) * 0.06)
+  }
   return {
-    shop: shopWindow(),
-    road: asphalt(),
-    pave: paving(),
-    facades: Array.from({ length: 8 }, (_, i) => facade(i)),
+    shop,
+    road,
+    pave,
+    facades,
     metal,
     basic,
     matte: material({ vertexColors: true, side: T.DoubleSide }),

@@ -1,6 +1,7 @@
 // English source strings double as catalogue keys. Deferred messages keep
 // their values so already visible notices can change language in place.
 export const hu = {
+  Loading: 'Betöltés',
   'Baby mode': 'Baba mód',
   'Star hunt': 'Csillagvadászat',
   'Stars collected': 'Összegyűjtött csillagok',

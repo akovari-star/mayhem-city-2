@@ -4,6 +4,7 @@ import '@fontsource/barlow/900-italic.css'
 import '@fontsource/barlow-condensed/700.css'
 import '@fontsource/anton/400.css'
 
+import { finished, nextFrame } from './boot.js'
 import { R, V, Car, Physics, dt, clamp } from './sim.js'
 import { spawn, roadPoint } from './map.js'
 import { Stage } from './stage.js'
@@ -96,15 +97,18 @@ class Game {
     ]
     await new Promise(resolve => requestAnimationFrame(resolve))
     await Promise.all([R.init(), ...fonts.map(f => document.fonts.load(f, 'ABC ÁÉÍÓÖŐÚÜŰ áéíóöőúüű'))])
+    await finished(0.03)
     this.stage = new Stage()
-    await this.stage.init()
+    await this.stage.init(done => finished(0.03 + 0.37 * done))
     this.quality(this.settings.quality)
     const sim = (this.sim = new Physics()),
       stage = this.stage
     this.city = new City(stage, sim)
     sim.step()
+    await finished(0.41)
     this.fx = new Effects(stage, sim)
     this.props = new Props(stage, sim, this.city, this.fx)
+    await finished(0.42)
     this.traffic = new Traffic(stage, sim, this.fx)
     this.ledger = new Ledger()
     this.controls = new Controls()
@@ -159,9 +163,19 @@ class Game {
     this.city.update(this.car.pos)
     this.crowd.spawn(this.car.pos)
     this.bindWorld()
-    this.bindControls()
     if (this.settings.baby) this.setBaby(true)
     else this.syncSettings()
+    this.model.update(0)
+    stage.follow(this.car, dt, false, true)
+    const samples = [
+      ...this.traffic.render.wreckParts(),
+      ...this.fx.looseParts(Object.values(this.model.panels)),
+    ]
+    const rehearsed = this.hud.rehearse()
+    await stage.prepare(samples, done => nextFrame(0.43 + 0.57 * done))
+    rehearsed()
+    // Keys and buttons work from here on, not while the city is being built.
+    this.bindControls()
     this.tilt.restore().then(needsTap => (this.askFirst = needsTap))
     this.prev = performance.now()
     this.animate = this.animate.bind(this)
@@ -182,6 +196,7 @@ class Game {
     setLanguage(this.settings.language, this.settings.baby)
     document.documentElement.lang = language
     document.title = 'MAYHEM CITY 2 — ' + t(this.settings.baby ? 'Baby mode' : tagline)
+    $('#boot i').setAttribute('aria-label', t('Loading'))
     $('#boot span').textContent = t(
       this.settings.baby ? 'GETTING THE STARS READY' : 'LOWERING LOCAL PROPERTY VALUES'
     )

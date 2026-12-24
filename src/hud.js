@@ -541,6 +541,37 @@ export class Hud {
     box.classList.add('show', 'pop')
     this.notice = time
   }
+  // The browser also needs time for a drawing it has never made: the first
+  // flash at the screen edge held up the game for a fifth of a second. Show
+  // every kind of message once above the title, too faint to be seen.
+  rehearse() {
+    const layers = [$('#hud'), $('#flare')],
+      boxes = [$('#event'), $('#callout'), $('#report')]
+    for (const el of layers) Object.assign(el.style, { zIndex: 21, opacity: 0.004 })
+    const waiting = this.message,
+      shown = boxes[0].classList.contains('show')
+    this.message = { title: 'Respray', line: 'It used to be.', amount: 1 }
+    this.renderEvent()
+    boxes[1].textContent = boxes[2].textContent = t('Respray')
+    for (const box of boxes) box.classList.add('show')
+    const labels = ['kapow', 'quote'].map(name => {
+      const label = document.createElement('span')
+      label.className = name
+      label.textContent = t('Respray')
+      $('#comicLayer').append(label)
+      return label
+    })
+    return () => {
+      for (const el of layers) el.style.zIndex = el.style.opacity = ''
+      for (const box of boxes) box.classList.remove('show')
+      for (const label of labels) label.remove()
+      boxes[1].textContent = boxes[2].textContent = ''
+      // Baby mode greets the player before the first frame.
+      this.message = waiting
+      if (waiting) this.renderEvent()
+      boxes[0].classList.toggle('show', shown)
+    }
+  }
   comic(point, line, burst = false) {
     if (this.comics.length >= 4) return
     const label = document.createElement('span')

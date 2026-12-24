@@ -43,22 +43,22 @@ try {
     stage.flashing = false
     const draw = delta => render.draw([car], game.car.pos, t + delta)
     draw(0)
-    const lights = render.glows.mesh.count
+    const lights = render.glows.count
     car.z -= 0.333
     draw(0.033)
     const angle = car.spin
     car.turn = { next: 1 }
     draw(0.066)
-    const blink = render.glows.mesh.count - lights
+    const blink = render.glows.count - lights
     // The amber pair is submitted before the two red tail lights.
     const side = sign =>
-      [0, 1].every(i => (render.glows.mesh.instanceMatrix.array[i * 16 + 12] - car.x) * sign > 0.6)
+      [0, 1].every(i => (render.glows.rows[0].array[i * 4 + 3] - car.x) * sign > 0.6)
     const left = side(-1)
     car.turn = { next: 3 }
     car.change = 3.9
     car.outer = false
     draw(0.099)
-    const right = render.glows.mesh.count === lights + 2 && side(1)
+    const right = render.glows.count === lights + 2 && side(1)
     stage.flashing = old
     game.traffic.draw(game.car)
     return { angle, blink, left, right, stopped: angle === car.spin }

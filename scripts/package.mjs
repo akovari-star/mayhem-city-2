@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const read = file => readFileSync(file, 'utf8')
 const moduleText = file => read(resolve('node_modules', file))
@@ -20,7 +20,42 @@ const files = readdirSync('dist', { recursive: true, withFileTypes: true })
   )
   .map(f => './' + resolve(f.parentPath, f.name).slice(resolve('dist').length + 1))
   .sort()
-const hash = createHash('sha1').update(html)
+// The online page shows the title at once and fills the bar while it downloads.
+// The files are then taken from the browser's cache, not downloaded again.
+const [code] = html.match(/<script type="module"[^>]+src="[^"]+"><\/script>/)
+const [styles] = html.match(/<link rel="stylesheet"[^>]+>/)
+const urls = [styles, code].map(tag => tag.match(/(?:src|href)="([^"]+)"/)[1])
+const size = urls.reduce((sum, url) => sum + statSync(resolve('dist', url)).size, 0)
+const loader = `<script>
+      ;(async () => {
+        const bar = document.querySelector('#boot i')
+        const [styles, code] = ${JSON.stringify(urls)}
+        let bytes = 0
+        const download = async url => {
+          const reader = (await fetch(url)).body.getReader()
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) return
+            bytes += value.length
+            const percent = Math.min(30, Math.round((30 * bytes) / ${size}))
+            bar.style.setProperty('--done', percent / 100)
+            bar.setAttribute('aria-valuenow', percent)
+          }
+        }
+        await Promise.all([styles, code].map(download)).catch(() => {})
+        const link = document.createElement('link')
+        link.rel = 'stylesheet'
+        link.onload = link.onerror = () => import(code)
+        link.href = styles
+        document.head.append(link)
+      })()
+    </script>`
+const online = html
+  .replace(code, '')
+  .replace(styles, '')
+  .replace('</body>', () => loader + '\n  </body>')
+writeFileSync('dist/index.html', online)
+const hash = createHash('sha1').update(online)
 for (const file of files) hash.update(file).update(readFileSync(resolve('dist', file)))
 writeFileSync(
   'dist/sw.js',
