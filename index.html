@@ -20,16 +20,134 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%23ffbd14'/%3E%3Cpath d='M6 51L14 12H26L31 31L44 12H57L49 51H38L42 34L29 50L23 34L19 51Z' fill='%23121212'/%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-6Pg9gSje.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CLbuTRt2.css">
+    <!-- The title and its bar show at once, before the game's own styles arrive. -->
+    <style>
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-items: center;
+        background: #12161e;
+        color: #fff;
+        transition: opacity 0.38s;
+        pointer-events: none;
+      }
+      #boot.done {
+        opacity: 0;
+      }
+      #boot > div {
+        transform: skew(-10deg);
+        text-align: center;
+      }
+      #boot b {
+        font:
+          clamp(43px, 8vw, 104px) / 1 Anton,
+          Impact,
+          sans-serif;
+        letter-spacing: -0.03em;
+      }
+      #boot em {
+        font-style: normal;
+        color: #ffcc16;
+      }
+      #boot u {
+        display: inline-block;
+        margin-left: 0.06em;
+        padding: 0 0.14em;
+        background: #ffcc16;
+        color: #121212;
+        text-decoration: none;
+      }
+      #boot span {
+        display: block;
+        min-height: 1.3em;
+        font:
+          700 15px 'Barlow Condensed',
+          sans-serif;
+        letter-spacing: 0.22em;
+        margin-top: 22px;
+        color: #e3ddcf;
+      }
+      #boot i {
+        display: block;
+        position: relative;
+        overflow: hidden;
+        height: 8px;
+        margin: 14px 0 0;
+        background: #ffffff26;
+      }
+      /* Transforms keep moving while the page is busy building the city. */
+      #boot i::before,
+      #boot i::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+      }
+      #boot i::before {
+        background: #ffcc16;
+        transform: scaleX(var(--done, 0));
+        transform-origin: 0 50%;
+        transition: transform 0.3s ease-out;
+      }
+      #boot i::after {
+        background: linear-gradient(90deg, transparent 35%, #ffffff8c 50%, transparent 65%);
+        animation: loading 1.45s linear infinite;
+      }
+      @keyframes loading {
+        from {
+          transform: translateX(-70%);
+        }
+        to {
+          transform: translateX(70%);
+        }
+      }
+      @media (max-width: 700px) {
+        #boot span {
+          font-size: 12px;
+          letter-spacing: 0.11em;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot i::after {
+          display: none;
+        }
+      }
+    </style>
+    
+    
   </head>
   <body style="margin: 0; overflow: hidden; background: #15191f">
     <div id="display"></div>
     <div id="boot">
       <div>
         <b>MAYHEM <em>CITY</em> <u>2</u></b
-        ><i></i><span></span>
+        ><i role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"></i><span></span>
       </div>
     </div>
+  <script>
+      ;(async () => {
+        const bar = document.querySelector('#boot i')
+        const [styles, code] = ["./assets/index-Ccmq2U4Q.css","./assets/index-bz43lqR_.js"]
+        let bytes = 0
+        const download = async url => {
+          const reader = (await fetch(url)).body.getReader()
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) return
+            bytes += value.length
+            const percent = Math.min(30, Math.round((30 * bytes) / 4415327))
+            bar.style.setProperty('--done', percent / 100)
+            bar.setAttribute('aria-valuenow', percent)
+          }
+        }
+        await Promise.all([styles, code].map(download)).catch(() => {})
+        const link = document.createElement('link')
+        link.rel = 'stylesheet'
+        link.onload = link.onerror = () => import(code)
+        link.href = styles
+        document.head.append(link)
+      })()
+    </script>
   </body>
 </html>
