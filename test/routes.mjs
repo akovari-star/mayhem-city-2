@@ -1,4 +1,4 @@
-import { R, Physics, Car } from '../src/sim.js'
+import { R, Physics, Car, specs } from '../src/sim.js'
 import { Terrain } from '../src/terrain.js'
 import { T } from '../src/kit.js'
 
@@ -65,6 +65,41 @@ for (const [id, x, z, y, yaw, frames] of cases) {
   )
   if (process.env.TRACE && sample.length) console.log(sample)
 }
+// Over the canal from either bank: every car, from a standing start one block
+// away, with the throttle held or released in the air.
+let slowest = Infinity
+for (const [side, start, heading] of [
+  ['westwards', 498, pi / 2],
+  ['eastwards', 202, -pi / 2],
+])
+  for (let index = 0; index < specs.length; index++)
+    for (const held of [true, false]) {
+      const jumper = new Car(sim, index, start, -100, 0, heading)
+      const name = [specs[index].name, side, held ? 'throttle held' : 'throttle released'].join(', ')
+      let flown = 0,
+        up = 1,
+        landed = false
+      for (let j = 0; j < 1500 && !(landed && jumper.kph < 3); j++) {
+        const { x } = jumper.pos
+        landed ||= Math.abs(x - start) > 180 && jumper.grounded > 2
+        const over = x > 334 && x < 366
+        jumper.tick({ gas: +(!landed && (held || !over)), brake: +landed, hand: false, steer: 0 })
+        sim.step()
+        jumper.read()
+        if (over) slowest = Math.min(slowest, jumper.kph)
+        flown = Math.max(flown, jumper.air)
+        up = Math.min(up, jumper.up.y)
+        assert.ok(jumper.pos.y > -0.5, name + ' fell into the canal')
+      }
+      assert.ok(landed && flown > 0.7 && up > 0.3 && jumper.up.y > 0.9, name + ' must land on its wheels')
+      assert.ok(jumper.damage < 45, name + ' must drive on, damage ' + jumper.damage)
+      sim.remove(jumper.body)
+    }
+console.log(
+  'canal jump: ' + specs.length + ' cars both ways, slowest over the water',
+  Math.round(slowest),
+  'km/h'
+)
 import { Coast } from '../src/coast.js'
 import { curvePoint } from '../src/map.js'
 new Coast(stage, sim)

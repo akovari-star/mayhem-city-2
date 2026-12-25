@@ -177,30 +177,7 @@ export class Terrain {
     for (const edge of streets) paintLaneArrows(marks, edge)
     this.garage(base, pave, marks, sign)
     this.highway(base, road, marks, sign)
-    for (const { x, z, yaw } of ramps) {
-      const q = upYaw(yaw),
-        h = 2.19,
-        l = 9.6,
-        w = 4.32
-      const angle = Math.atan(h / l),
-        len = Math.hypot(l, h)
-      const slope = q.clone().multiply(quat(angle))
-      const mid = new V(0, -0.17, 0).applyQuaternion(slope).add(new V(x, h / 2, z))
-      sim.box(mid.x, mid.y, mid.z, w, 0.34, len, slope)
-      base.box(0x343b47, mid.x, mid.y, mid.z, w, 0.34, len, slope)
-      base.frame(x, 0, z, yaw)
-      for (let a of [-1, 1]) {
-        base.box(0xf19a18, a * 2.08, h * 0.5 + 0.02, 0, 0.148, 0.154, len, quat(angle))
-        for (let k = 0; k < 4; k++) {
-          let z1 = -4.5 + k * 2.4
-          base.box(tar, a * 1.94, (h * 0.5 - (z1 * h) / l) * 0.5, z1, 0.18, h * 0.5 - (z1 * h) / l, 0.18)
-          const rot = quat(angle)
-            .multiply(quat(-half))
-            .multiply(quat(0, 0, -a * 0.93))
-          base.plane(yellow, a * 0.8, h * 0.5 - (z1 * h) / l + 0.033, z1 + 0.03, 0.384, 2.2, rot)
-        }
-      }
-    }
+    for (const ramp of ramps) this.ramp(base, ramp)
     base.frame()
     stage.road = road.build(this.root, stage.art.road, false)
     pave.build(this.root, stage.art.pave, false)
@@ -208,6 +185,75 @@ export class Terrain {
     base.build(this.root, stage.art.basic, true)
     sign.build(this.root, stage.art.signs, false)
     water.build(this.root, stage.art.water, false, false)
+  }
+  // A stunt ramp, in straight pieces from its foot to the lip.
+  ramp(
+    b,
+    {
+      x,
+      z,
+      yaw,
+      width: w = 4.32,
+      profile = [
+        [0, 0],
+        [9.6, 2.19],
+      ],
+    }
+  ) {
+    const q = upYaw(yaw),
+      l = profile.at(-1)[0],
+      wide = w > 6
+    b.frame(x, 0, z, yaw)
+    for (let i = 1; i < profile.length; i++) {
+      const [s0, h0] = profile[i - 1],
+        [s1, h1, depth = 0.34] = profile[i]
+      const angle = Math.atan((h1 - h0) / (s1 - s0)),
+        len = Math.hypot(s1 - s0, h1 - h0),
+        turn = quat(angle)
+      const y = (h0 + h1) / 2,
+        along = l / 2 - (s0 + s1) / 2
+      const below = d => new V(0, -d / 2, 0).applyQuaternion(turn).add(new V(0, y, along))
+      const mid = below(depth)
+        .applyQuaternion(q)
+        .add(new V(x, 0, z))
+      this.sim.box(mid.x, mid.y, mid.z, w, depth, len, q.clone().multiply(turn))
+      const deck = below(0.34)
+      b.box(0x343b47, 0, deck.y, deck.z, w, 0.34, len, turn)
+      if (depth > 0.34) {
+        const base = below(depth + 0.03)
+        b.box(grey, 0, base.y, base.z, w - 0.16, depth - 0.03, len, turn)
+      }
+      for (const a of [-1, 1]) b.box(0xf19a18, a * (w / 2 - 0.08), y + 0.02, along, 0.148, 0.154, len, turn)
+      const height = s => h0 + ((s - s0) * (h1 - h0)) / (s1 - s0)
+      const flat = turn.clone().multiply(quat(-half))
+      for (let s = s1 - (wide ? 1.2 : 0.3); s > s0; s -= 2.4) {
+        const h = height(s)
+        for (const a of [-1, 1]) {
+          if (!wide) b.box(tar, a * 1.94, h / 2, l / 2 - s, 0.18, h, 0.18)
+          for (const lane of wide ? [-w / 4, w / 4] : [0])
+            b.plane(
+              yellow,
+              lane + a * 0.8,
+              h + 0.033,
+              l / 2 - s + 0.03,
+              0.384,
+              2.2,
+              flat.clone().multiply(quat(0, 0, -a * 0.93))
+            )
+        }
+      }
+      // Beyond the quay the deck stands on piles.
+      if (wide && i === profile.length - 1) {
+        for (const s of [s0 + 4, s0 + 11.6]) {
+          const top = height(s) - 0.3
+          b.box(tar, 0, top - 0.2, l / 2 - s, w - 0.5, 0.4, 0.5)
+          for (const a of [-1, 0, 1])
+            b.tube(0x8e8d89, a * (w / 2 - 0.9), (top - 3) / 2, l / 2 - s, 0.3, top + 3)
+        }
+        for (const a of [-1, 1]) b.box(tar, a * (w / 2 - 0.5), y - 0.5, along, 0.3, 0.4, len, turn)
+      }
+    }
+    b.frame()
   }
   garage(b, p, m, s) {
     const sim = this.sim,

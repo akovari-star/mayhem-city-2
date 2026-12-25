@@ -24,6 +24,19 @@ export const places = [
   { x: 97, z: -558, yaw: Math.PI, name: 'North Tunnel', type: 'Underpass', icon: 'tunnel' },
   { x: -245, z: 466, yaw: 0, name: 'Gasworks', type: 'Construction yard', icon: 'jump' },
 ]
+// The way up over the canal, as [distance, height, depth of the deck below]. The
+// gentle foot and the straight end keep a car level in the air: a curve up to the
+// lip would throw it onto its roof. The decks reach 14 m over the water, so that
+// every car can cross from a start on Marine Parade, at 105 km/h or more.
+const canalJump = {
+  width: 9.8,
+  profile: [
+    [0, 0],
+    [5, 0.53, 0.6],
+    [10, 1.59, 1.75],
+    [24, 4.57, 0.34],
+  ],
+}
 export const ramps = [
   { x: 245, z: 102.3, yaw: -Math.PI / 2 },
   { x: -245, z: 202.2, yaw: -Math.PI / 2 },
@@ -32,6 +45,9 @@ export const ramps = [
   { x: -245, z: 443, yaw: 0 },
   { x: -445, z: 302, yaw: -Math.PI / 2 },
   { x: 495, z: -257, yaw: Math.PI },
+  // One on each bank, facing each other.
+  { x: 379, z: -100, yaw: Math.PI / 2, ...canalJump },
+  { x: 321, z: -100, yaw: -Math.PI / 2, ...canalJump },
 ]
 export const roadsX = Array.from({ length: 11 }, (_, i) => (i - 5) * 100)
 export const roadsZ = Array.from({ length: 15 }, (_, i) => (i - 7) * 100)
@@ -71,6 +87,9 @@ export function roadPoint(x, z) {
   if (x > 315 && x < 385) v = false
   if (v) return { x: clamp(Math.round(x / 100), -5, 5) * 100 + 2.2, z: clamp(z, -690, 690), yaw: 0 }
   let a = clamp(Math.round(z / 100), -7, 7) * 100
+  // A street that ends at the canal: back to the avenue, not under a ramp.
+  if (!bridge(a) && ((x > 300 && x <= 315) || (x >= 385 && x < 400)))
+    return { x: (x < 350 ? 300 : 400) + 2.2, z, yaw: 0 }
   if (x > 315 && x < 385 && !bridge(a)) a = Math.round(a / 200) * 200
   return { x: clamp(x, -490, 490), z: a + 2.2, yaw: -Math.PI / 2 }
 }

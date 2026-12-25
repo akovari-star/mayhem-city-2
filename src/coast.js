@@ -1,6 +1,6 @@
 import { T, Batch, PI, half, quat, group, geometry } from './kit.js'
 import { V, TAU, Y, R, random } from './sim.js'
-import { causeway, curvePoint } from './map.js'
+import { causeway, curvePoint, ramps } from './map.js'
 import { signUV } from './surfaces.js'
 const white = 0xf5ebd7,
   grey = 0x9ca6a8,
@@ -233,6 +233,8 @@ export class Coast {
         z += 103
       }
       if (Math.abs(z - Math.round(z / 200) * 200) < 28) continue
+      // No mast in the way of a car that jumps the canal.
+      if (x < 400 && ramps.some(ramp => Math.abs(x - ramp.x) < 50 && Math.abs(z - ramp.z) < 12)) z -= 24
       b.frame(x, -1.14, z, r() * 1.04 - 0.5)
       b.box(white, 0, 0.26, 0, 2.36, 0.91, 6.81)
       b.box(0x254872, 0, 0.53, 0, 2.39, 0.26, 6.95)
