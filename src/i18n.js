@@ -424,6 +424,8 @@ export const hu = {
   'Unleaded, lightly crumpled.': 'Ólommentes, enyhén gyűrött.',
   'Dented': 'Horpadás',
   'It adds character.': 'Karaktert ad neki.',
+  'Rain. Braking takes longer now.': 'Esik. Mostantól hosszabb a féktáv.',
+  'The rain has stopped. The road is still wet.': 'Elállt az eső. Az út még vizes.',
   'Radiator holed. Power fades as it boils. R repairs it.': 'Kilyukadt a hűtő. Ahogy forr, fogy az erő. R: javítás.',
   'Suspension bent: pulls to the left.': 'Elgörbült a futómű: balra húz.',
   'Suspension bent: pulls to the right.': 'Elgörbült a futómű: jobbra húz.',

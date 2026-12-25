@@ -21,6 +21,7 @@ const shirts = [
   white,
   0xff781f,
 ]
+const umbrellas = [0x25324a, 0xd8432f, 0x2f7f86, 0xf0b429, 0x6b4a74, 0x3a3d45]
 const roles = [
   'tourist',
   'suit',
@@ -117,6 +118,7 @@ export class Crowd {
     this.dolls = []
     this.crossing = new Crossing()
     this.tick = 0
+    this.rain = 0
     const scene = stage.scene,
       A = stage.art
     const body = new Batch()
@@ -129,6 +131,9 @@ export class Crowd {
     const cap = new Batch()
       .ball(white, 0, 0.08, 0, 0.216, 0.146, 0.219)
       .ball(white, 0, 0.071, -0.176, 0.199, 0.025, 0.139)
+    const umbrella = new Batch()
+      .put(new T.ConeGeometry(0.66, 0.29, 8), white, 0, 0.12, 0)
+      .tube(ink, 0, -0.34, 0, 0.016, 0.94, undefined, 5)
     const eyes = new Batch()
     for (let a of [-1, 1]) {
       eyes.ball(white, 0.07 * a, 0.012, -0.184, 0.042, 0.053, 0.019, undefined, 6)
@@ -145,6 +150,7 @@ export class Crowd {
     pool('shoe', feet.geo(), 720, false)
     pool('hat', cap.geo(), 280, false)
     pool('eyes', eyes.geo(), 200, false)
+    pool('umbrella', umbrella.geo(), 200)
     pool('limb', cylG(6), 3400)
     pool('hand', sphereG(6), 820, false)
     pool('bits', boxGeo, 1330, false)
@@ -696,6 +702,10 @@ export class Crowd {
     const lean = ride ? -0.18 : panic ? -0.09 : talking ? 0.026 * Math.sin(p.freeze * 9) - 0.022 : 0
     add('body', shirt, 0, 1.13, lean * 0.5, 2 - stretch, 1, 1)
     add('head', skin, 0, 1.625, lean)
+    // Some people always know when it is going to rain.
+    const habit = Math.floor(p.scale * 1e4) % 10
+    if (this.rain > 0.2 && walk && !lift && !panic && habit < 6)
+      add('umbrella', umbrellas[habit], 0.17, 2.02, -0.05)
     if (d < 48 ** 2) {
       add('eyes', white, 0, 1.63, lean)
       if (p.glasses) add('bits', ink, 0, 1.66, lean - 0.197, 0.344, 0.083, 0.045)

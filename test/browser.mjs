@@ -30,8 +30,18 @@ export function browserBinary() {
 // Playwright's Chromium draws WebGL in software on a Mac, far too slowly for the
 // game. Pass these to test the WebGL version on the graphics card.
 export const WEBGL = process.platform === 'darwin' ? ['--use-angle=metal'] : []
+// Rain changes the grip. Tests drive on a dry road unless they ask otherwise.
+export function dry(browser) {
+  const open = browser.newContext.bind(browser)
+  browser.newContext = async options => {
+    const context = await open(options)
+    await context.addInitScript(() => (window.fixedWeather = 'dry'))
+    return context
+  }
+  return browser
+}
 export async function launch(extra = []) {
-  return chromium.launch({
+  const browser = await chromium.launch({
     executablePath: browserBinary(),
     headless: true,
     args:
@@ -45,4 +55,5 @@ export async function launch(extra = []) {
             ...extra,
           ],
   })
+  return dry(browser)
 }

@@ -40,6 +40,7 @@ Use Node.js 22 and run `npm ci` on a fresh checkout. `npm run dev` starts the de
 | `npm run test:pwa` | Installable version, start without a server (macOS, after `npm run build`) |
 | `npm run test:boot` | Loading bar, and no shader built during a drive |
 | `npm run test:scenery` | Evening lamps, skid marks, camera behind the car, speed streaks |
+| `npm run test:weather` | Rain that comes and goes, wet roads, covered places, replay |
 | `npm run test:release` | Offline version with WebGPU, WebGL and touch |
 | `npm run test:mc2` | Replay during free driving |
 | `node test/pursuit.mjs`, `node test/world.mjs` | Pursuit, arrest, escape and city events |

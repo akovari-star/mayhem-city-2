@@ -75,6 +75,8 @@ export class AudioRig {
     this.wind = this.hiss('lowpass', 720, 0.34)
     this.tyre = this.hiss('bandpass', 1170, 2.1)
     this.rumble = this.hiss('lowpass', 110, 1.64)
+    this.shower = this.hiss('bandpass', 3100, 0.28)
+    this.splash = this.hiss('bandpass', 1900, 0.5)
     for (let i = 0; i < 4; i++) {
       const pan = c.createStereoPanner(),
         gain = c.createGain(),
@@ -282,7 +284,7 @@ export class AudioRig {
       set(voice.pan.pan, pan, 0.05)
     }
   }
-  update(car, traffic, input, tier, camera) {
+  update(car, traffic, input, tier, camera, sky = { rain: 0, damp: 0, shelter: 0 }) {
     const c = this.ctx
     if (!c || !this.settings.sound || this.paused) return
     const set = (p, v, t = 0.032) => p.setTargetAtTime(v, c.currentTime, t)
@@ -296,6 +298,10 @@ export class AudioRig {
     set(this.engine.gain, car.damage === 100 ? 0 : 0.098 + power * 0.133 + rev * 0.039)
     set(this.wind.g.gain, Math.min(0.24, car.kph * 0.00071))
     set(this.rumble.g.gain, 0.051 + power * 0.126)
+    // Under a roof the rain is still heard, but dull and far away.
+    set(this.shower.g.gain, sky.rain * (0.085 - 0.062 * sky.shelter), 0.2)
+    set(this.shower.filter.frequency, 3100 - 2300 * sky.shelter, 0.2)
+    set(this.splash.g.gain, sky.damp * (1 - sky.shelter) * Math.min(0.11, car.kph * 0.0011), 0.1)
     set(this.tyre.g.gain, this.settings.baby ? 0 : 0.18 * car.sliding * clamp(car.kph / 22, 0, 1))
     set(this.tyre.filter.frequency, 860 + car.sliding * 447 + Math.sin(c.currentTime * 8) * 57)
     if (!this.settings.baby && car.shift > 0.089 && !this.shifted) {

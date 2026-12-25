@@ -8,6 +8,7 @@ import { finished, nextFrame } from './boot.js'
 import { R, V, Car, Physics, dt, clamp } from './sim.js'
 import { spawn, roadPoint } from './map.js'
 import { Stage } from './stage.js'
+import { Weather } from './weather.js'
 import { City } from './city.js'
 import { PlayerModel } from './car.js'
 import { Traffic } from './traffic.js'
@@ -116,7 +117,7 @@ class Game {
     // Water on the ground from broken hydrants: { x, z, r, until }.
     this.puddles = []
     sim.wetness = (x, z) => {
-      let w = 0
+      let w = this.weather?.underfoot() ?? 0
       for (const p of this.puddles) {
         const d = Math.hypot(x - p.x, z - p.z)
         if (d < p.r && sim.time < p.until) w = Math.max(w, Math.min(1, (p.r - d) / 2.5))
@@ -126,6 +127,7 @@ class Game {
     this.slow = { until: 0, ready: 0, scale: 1 }
     this.crowd = new Crowd(stage, sim, this.city, this.traffic, this.fx)
     this.audio = new AudioRig(this.settings)
+    this.weather = new Weather(stage, sim, text => this.hud.ticker(text, 3.4))
     this.hud = new Hud(this.city)
     this.menu = new Menu(this)
     this.guard = guardBack(this)
@@ -979,13 +981,16 @@ class Game {
       const rear = this.padLook || !!this.keys.KeyX
       stage.follow(c, h, rear, this.snap, traffic.all)
       this.snap = false
+      this.weather.update(h, c, ground)
       this.model.root.visible = stage.mode !== 2 || rear
       traffic.draw(c)
+      crowd.rain = this.weather.now.rain
       crowd.draw(c)
       if (this.settings.baby) this.trail.draw(c, sim.time)
       fx.tyre(c, h)
+      fx.spray(traffic.all, c, h, this.weather.underfoot())
       fx.update(h, c.pos, this.city.near)
-      this.audio.update(c, traffic, this.input, traffic.inSight ? this.tier : 0, stage.camera)
+      this.audio.update(c, traffic, this.input, traffic.inSight ? this.tier : 0, stage.camera, this.weather.now)
       this.flash = Math.max(0, this.flash - h * 2.6)
       this.hud.update(c, this, h)
       stage.draw()

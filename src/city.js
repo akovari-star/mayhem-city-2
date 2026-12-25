@@ -5,6 +5,7 @@ import { T, Batch, PI, half, quat, group, letteredCanvas, material } from './kit
 import { TAU, upYaw, random } from './sim.js'
 import { roadsX, roadsZ, roadWidth, bridge } from './map.js'
 import { signUV } from './surfaces.js'
+import { windowUV } from './windows.js'
 import { alleySides, backs, wallColor, wallKind } from './alleys.js'
 import { Terrain } from './terrain.js'
 import { Plants } from './plants.js'
@@ -567,7 +568,10 @@ export class City {
         for (let i = 0; i < n; i++) {
           let u = (i + 0.5 - n / 2) * span
           if (!open) {
-            g.plane(i % 2 ? 0xa9d2fa : 0xbad2e4, u, 1.98, 0.024, span, 3.71, 0, [(i % 2) * 0.5, 0, 0.5, 1])
+            // The same split as the two signs above.
+            const right = i >= n / 2,
+              k = right ? i - Math.ceil(n / 2) : i
+            g.plane(0xeef4f8, u, 1.98, 0.024, span, 3.71, 0, windowUV(right ? (shop + 5) % 16 : shop, k % 2))
             b.box(steel, u, 1.84, 0.072, 0.077, 3.5, 0.075)
             b.box(ink, u, 2.98, 0.077, span, 0.086, 0.091)
             b.box(frame, u, 0.27, 0.12, span, 0.34, 0.23)

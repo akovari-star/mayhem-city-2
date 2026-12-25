@@ -2,14 +2,14 @@
 // every camera, scrub and step, then check that the live state is unchanged.
 import { chromium } from 'playwright'
 import { writeFileSync, mkdirSync } from 'node:fs'
-import { browserBinary, shotPath } from './browser.mjs'
+import { browserBinary, dry, shotPath } from './browser.mjs'
 
 const url = process.argv[2] || 'http://127.0.0.1:5184/'
-const browser = await chromium.launch({
+const browser = dry(await chromium.launch({
   executablePath: browserBinary(),
   headless: process.env.HEADED !== '1',
   args: ['--enable-unsafe-webgpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
-})
+}))
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } })
 const errors = []
 page.on('pageerror', e => errors.push('pageerror: ' + (e.stack || e.message)))

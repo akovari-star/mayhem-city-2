@@ -1,13 +1,13 @@
 // Report screenshots: a front-damaged car venting steam, and a night pursuit.
 //   node test/shots.mjs          (dev server on 127.0.0.1:5184)
 import { chromium } from 'playwright'
-import { browserBinary, shotPath } from './browser.mjs'
+import { browserBinary, dry, shotPath } from './browser.mjs'
 
-const browser = await chromium.launch({
+const browser = dry(await chromium.launch({
   executablePath: browserBinary(),
   headless: true,
   args: ['--enable-unsafe-webgpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
-})
+}))
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } })
 const errors = []
 page.on('pageerror', e => errors.push(e.message))

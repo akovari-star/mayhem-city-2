@@ -1,7 +1,8 @@
 import { t } from './i18n.js'
-import { T, canvas, readableCanvas, letteredCanvas, tile, flat, material, shadowMap, glowMap, beamMap } from './kit.js'
+import { T, canvas, letteredCanvas, tile, flat, material, shadowMap, glowMap, beamMap } from './kit.js'
 import { random, clamp, mix, TAU } from './sim.js'
 import { wallMaterial } from './alleys.js'
+import { shopWindows } from './windows.js'
 const rng = random(26182)
 const lut = Float32Array.from({ length: 65536 }, rng)
 const smooth = t => t * t * (3 - 2 * t)
@@ -326,7 +327,7 @@ function paving() {
 function facade(style) {
   let glass = style < 3
   const map = tile(
-    readableCanvas(512, 1024, (g, w, h) => {
+    canvas(512, 1024, (g, w, h) => {
       const palette = ['#317796', '#586779', '#78adc0', '#e3d3bd', '#bd7960', '#dfded8', '#b6a48e', '#dfc09e']
       g.fillStyle = palette[style]
       g.fillRect(0, 0, w, h)
@@ -465,82 +466,6 @@ const signs = [
   ]),
 ]
 export const signUV = i => [(i % 4) / 4 + 0.0006, 1 - (1 + Math.floor(i / 4)) / 10 + 0.0006, 0.2488, 0.0988]
-function shopWindow() {
-  const tex = canvas(1024, 512, (g, w, h) => {
-    const r = random(898)
-    const grad = g.createLinearGradient(0, 0, 0, h)
-    grad.addColorStop(0, '#1b2431')
-    grad.addColorStop(0.31, '#827364')
-    grad.addColorStop(0.85, '#2c3037')
-    grad.addColorStop(1, '#646362')
-    g.fillStyle = grad
-    g.fillRect(0, 0, w, h)
-    for (let j = 0; j < 4; j++) {
-      const x = j * 258
-      g.fillStyle = '#28242a'
-      g.fillRect(x + 6, 172, 244, 242)
-      for (let k = 0; k < 4; k++) {
-        const y = 188 + 55 * k
-        for (let i = 0; i < 17; i++) {
-          let color = ['#c67a38', '#992e1d', '#508999', '#bba073', '#728e65', '#c8c0ab'][(r() * 6) | 0]
-          const h = 12 + r() * 24
-          g.fillStyle = color
-          g.fillRect(x + 14 + i * 13, y + 37 - h, 11, h)
-          g.fillStyle = '#ffecc957'
-          g.fillRect(x + 14 + i * 13, y + 29, 11, 4)
-        }
-        g.fillStyle = '#a39272'
-        g.fillRect(x + 8, y + 39, 236, 4)
-        g.fillStyle = '#dad5b7'
-        g.fillRect(x + 42, y + 39, 19, 7)
-      }
-      g.fillStyle = '#aa9776'
-      g.fillRect(x + 5, 158, 246, 11)
-      g.fillStyle = '#e3ca9b'
-      g.fillRect(x + 11, 170, 231, 4)
-    }
-    g.fillStyle = '#302824'
-    g.fillRect(0, 350, w, 105)
-    g.fillStyle = '#49372b'
-    g.fillRect(0, 355, w, 65)
-    for (let j = 0; j < 7; j++) {
-      const x = 6 + j * 153
-      g.fillStyle = '#25232a'
-      g.fillRect(x, 0, 3, 155)
-      g.fillStyle = '#dca15e'
-      g.beginPath()
-      g.arc(x, 153, 22, Math.PI, 0)
-      g.fill()
-      g.fillStyle = '#fff4c4'
-      g.fillRect(x - 16, 154, 32, 5)
-      const spot = g.createRadialGradient(x, 158, 1, x, 158, 72)
-      spot.addColorStop(0, '#ffdea7b0')
-      spot.addColorStop(1, '#ffcb8b00')
-      g.fillStyle = spot
-      g.fillRect(x - 72, 86, 144, 144)
-    }
-    g.fillStyle = '#1a375468'
-    g.fillRect(0, 0, w, h)
-    g.fillStyle = '#caeeff17'
-    for (let j of [88, 421, 730]) {
-      g.beginPath()
-      g.moveTo(j, 0)
-      g.lineTo(j + 79, 0)
-      g.lineTo(j - 99, h)
-      g.lineTo(j - 182, h)
-      g.fill()
-    }
-  })
-  return material({
-    map: tex,
-    vertexColors: true,
-    metalness: 0.29,
-    roughness: 0.21,
-    emissiveMap: tex,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.32,
-  })
-}
 // step(done) reports finished textures and lets the loading bar move.
 export async function graphics(step) {
   const ripple = tile(
@@ -653,7 +578,7 @@ export async function graphics(step) {
     polygonOffset: true,
     polygonOffsetFactor: -1,
   })
-  const shop = shopWindow()
+  const shop = shopWindows()
   const road = asphalt()
   await step(0.5)
   const pave = paving()

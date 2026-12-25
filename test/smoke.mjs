@@ -1,14 +1,14 @@
 // Boot the game, report console and page errors, and take screenshots of the
 // start and of the market. Usage: node test/smoke.mjs [url]
 import { chromium } from 'playwright'
-import { browserBinary, shotPath } from './browser.mjs'
+import { browserBinary, dry, shotPath } from './browser.mjs'
 
 const url = process.argv[2] || 'http://127.0.0.1:5184/'
-const browser = await chromium.launch({
+const browser = dry(await chromium.launch({
   executablePath: browserBinary(),
   headless: process.env.HEADED !== '1',
   args: ['--enable-unsafe-webgpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
-})
+}))
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } })
 const errors = []
 page.on('console', m => {

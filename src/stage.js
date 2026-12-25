@@ -3,7 +3,13 @@ import { T, half, canvas, pooled } from './kit.js'
 import {
   Fn,
   If,
+  equirectUV,
   float,
+  luminance,
+  materialColor,
+  materialRoughness,
+  mix,
+  normalWorldGeometry,
   pass,
   positionWorld,
   reflector,
@@ -43,7 +49,12 @@ export class Stage {
     await step(0.35)
     const { sky, env } = (this.day = heavens())
     await step(0.55)
-    scene.background = sky
+    // Rain clouds: the same sky, grey and low.
+    this.clouds = uniform(0)
+    this.gloom = uniform(new T.Color(0x9ba7b0))
+    this.sky = texture(sky, equirectUV(normalWorldGeometry)).level(0)
+    const cover = this.gloom.mul(luminance(this.sky.rgb).mul(0.62).add(0.5))
+    scene.backgroundNode = mix(this.sky.rgb, cover, this.clouds)
     // Keep the environment texture identity stable. A new node would invalidate
     // every PBR shader when switching between daylight and dusk on WebGL2.
     scene.environment = canvas(2048, 1024, (ctx, w, h) => ctx.drawImage(env.image, 0, 0, w, h))
@@ -53,6 +64,17 @@ export class Stage {
     scene.fog = new T.FogExp2(0xdce9f2, 0.00295)
     this.art = await graphics(done => step(0.55 + 0.45 * done))
     const road = this.art.road
+    // Wet ground is darker and smoother. Puddles grow from the hollows of the
+    // asphalt. Below street level, in tunnels and garages, it stays dry.
+    this.damp = uniform(0)
+    const damp = this.damp.mul(smoothstep(-1.6, -0.5, positionWorld.y))
+    const hollow = texture(road.roughnessMap).level(4).g
+    const puddle = smoothstep(0.3, 0.9, damp).mul(smoothstep(0.7, 0.8, hollow).oneMinus())
+    const shine = mix(materialRoughness.mul(damp.mul(0.5).oneMinus()), float(0.05), puddle)
+    const shade = damp.mul(0.36).add(puddle.mul(0.14)).oneMinus()
+    for (const m of [road, this.art.pave]) m.colorNode = materialColor.mul(vec4(shade, shade, shade, 1))
+    road.roughnessNode = shine
+    this.art.pave.roughnessNode = materialRoughness.mul(damp.mul(0.55).oneMinus())
     const wet = new T.MeshStandardNodeMaterial()
     for (let k of [
       'map',
@@ -62,6 +84,8 @@ export class Stage {
       'roughness',
       'metalness',
       'vertexColors',
+      'colorNode',
+      'roughnessNode',
     ])
       wet[k] = road[k]
     const mirror = reflector({ resolutionScale: 0.38, bounces: false })
@@ -70,7 +94,7 @@ export class Stage {
     // Rough parts of the aggregate scatter the image. Smooth wet patches
     // reflect the actual car, buildings, signals and police lights.
     const noise = texture(road.normalMap).rg.sub(0.5)
-    const rough = texture(road.roughnessMap).g
+    const rough = mix(texture(road.roughnessMap).g.mul(damp.mul(0.42).oneMinus()), float(0.07), puddle)
     mirror.uvNode = screenUV.flipX().add(noise.mul(rough.mul(0.45).add(0.032)))
     wet.emissiveNode = mirror.rgb
       .mul(rough.oneMinus().pow(2.4).mul(0.46).add(0.012))
@@ -94,6 +118,7 @@ export class Stage {
     scene.add(this.lamps)
     this.lampposts = []
     this.dusk = false
+    this.headlights = 0
     this.bounce = new T.DirectionalLight(0xffeed9, 0.48)
     this.bounce.position.set(1, 1, 1)
     scene.add(this.bounce)
@@ -124,8 +149,8 @@ export class Stage {
     occlusion.samples.value = 10
     occlusion.thickness.value = 1.44
     const factor = occlusion.getTextureNode().r.mul(0.63).add(0.37)
-    const shade = vignette.mul(factor)
-    this.richPost = fxaa(streaks.add(glow).mul(vec4(shade, shade, shade, 1)))
+    const dim = vignette.mul(factor)
+    this.richPost = fxaa(streaks.add(glow).mul(vec4(dim, dim, dim, 1)))
     post.outputNode = this.richPost
     this.quality = 2
     this.scale = 1
@@ -150,27 +175,37 @@ export class Stage {
     if (dusk && !this.evening) this.evening = evening()
     const { scene, art, sun, hemi, bounce } = this
     const { sky, env } = dusk ? this.evening : this.day
-    scene.background = sky
+    this.sky.value = sky
     const panorama = scene.environment.image
     panorama.getContext('2d').drawImage(env.image, 0, 0, panorama.width, panorama.height)
     scene.environment.needsUpdate = true
     scene.environment.needsPMREMUpdate = true
-    scene.environmentIntensity = dusk ? 0.58 : 0.78
-    scene.backgroundIntensity = dusk ? 1.24 : 0.96
-    scene.fog.color.setHex(dusk ? 0x826994 : 0xdce9f2)
-    scene.fog.density = dusk ? 0.00335 : 0.00295
     sun.color.setHex(dusk ? 0xff8440 : 0xffdeb1)
-    sun.intensity = dusk ? 1.25 : 3.96
     hemi.color.setHex(dusk ? 0x798def : 0xc8e3ff)
     hemi.groundColor.setHex(dusk ? 0xbb6088 : 0xd4aba1)
-    hemi.intensity = dusk ? 0.76 : 0.8
     bounce.color.setHex(dusk ? 0x92acff : 0xffeed9)
-    bounce.intensity = dusk ? 0.35 : 0.48
-    this.headlamp.intensity = dusk ? 138 : 0
+    this.gloom.value.setHex(dusk ? 0x4d4763 : 0x9ba7b0)
     this.lamps.intensity = dusk ? 13 : 0
     for (const mat of [art.signs, pooled(art.signs)]) mat.emissiveIntensity = dusk ? 1.02 : 0.31
-    art.shop.emissiveIntensity = dusk ? 1.44 : 0.32
     for (const mat of art.facades) mat.emissiveIntensity = dusk ? 1.7 : 0
+    this.weather()
+  }
+  // Everything the clouds change, on top of the time of day.
+  weather({ clouds, damp } = { clouds: this.clouds.value, damp: this.damp.value }) {
+    const { scene, dusk } = this
+    this.clouds.value = clouds
+    this.damp.value = damp
+    // Drivers switch their lights on.
+    this.headlights = dusk ? 1 : clouds > 0.55 ? 0.5 : 0
+    this.sun.intensity = (dusk ? 1.25 : 3.96) * (1 - 0.82 * clouds)
+    this.hemi.intensity = (dusk ? 0.76 : 0.8) * (1 + (dusk ? 0 : 0.5) * clouds)
+    this.bounce.intensity = (dusk ? 0.35 : 0.48) * (1 - 0.3 * clouds)
+    this.headlamp.intensity = dusk ? 138 : 60 * Math.max(0, clouds * 2 - 1)
+    this.art.shop.emissiveIntensity = dusk ? 0.92 : 0.32 + 0.3 * clouds
+    scene.environmentIntensity = (dusk ? 0.58 : 0.78) * (1 - 0.3 * clouds)
+    scene.backgroundIntensity = dusk ? 1.24 : 0.96
+    scene.fog.density = (dusk ? 0.00335 : 0.00295) * (1 + 1.1 * clouds)
+    scene.fog.color.setHex(dusk ? 0x826994 : 0xdce9f2).lerp(haze.setHex(dusk ? 0x4a4560 : 0xa3aeb7), clouds)
   }
   resize() {
     const max = this.quality === 0 ? 1080 : this.quality === 1 ? 1620 : 2280
@@ -272,8 +307,9 @@ export class Stage {
       x = Math.floor(c.pos.x / 2) * 2,
       z = Math.floor(c.pos.z / 2) * 2
     sun.target.position.set(x, 0, z)
-    if (this.dusk) {
-      sun.position.set(x + 21, 45, z - 124)
+    if (this.dusk) sun.position.set(x + 21, 45, z - 124)
+    else sun.position.set(x - 22, 109, z + 93)
+    if (this.headlights) {
       const { position, target } = this.headlamp
       position
         .set(0, 0.74 - c.s.com, -c.s.l * 0.53)
@@ -283,7 +319,7 @@ export class Stage {
         .set(0, -0.8 - c.s.com, -13)
         .applyQuaternion(c.rot)
         .add(c.pos)
-    } else sun.position.set(x - 22, 109, z + 93)
+    }
   }
   // A vehicle waiting right behind the player used to fill the bottom of the
   // picture, most of all on an upright phone. Returns how much closer (at most
@@ -393,3 +429,4 @@ export class Stage {
     else this.renderer.render(this.scene, this.camera)
   }
 }
+const haze = new T.Color()

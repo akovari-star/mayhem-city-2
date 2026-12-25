@@ -176,6 +176,7 @@ export class Effects {
         drag,
         spin: rand() * TAU,
         rise: 9,
+        thin: 1,
         q: quat(rand() * TAU, rand() * TAU, rand() * TAU),
         ground: p.y < -0.6 ? -4.12 : 0.088,
       })
@@ -336,7 +337,7 @@ export class Effects {
         this.burst(p, 'smoke', 2, 1.3, 0xf2f4f7)
       }
       for (const w of c.wheels)
-        if (w.ground && w.slip > 0.47 && c.kph > 11) {
+        if (w.ground && w.slip > 0.47 && c.kph > 11 && w.wet < 0.25 + rand() * 0.5) {
           const from = this.parts.length
           this.burst(w.point, 'smoke', 1, 1.3, 0xdedbd0, c.vel)
           // Tyre smoke hangs around and swells more than smoke from the engine.
@@ -354,6 +355,33 @@ export class Effects {
       this.lastTrack = 0.019
     }
   }
+  // Water thrown up by the wheels of the player and the nearest traffic.
+  spray(cars, c, h, wet) {
+    this.lastSpray = (this.lastSpray || 0) - h
+    if (wet < 0.15 || this.lastSpray > 0) return
+    this.lastSpray = 0.05
+    const mist = (p, speed, vel) => {
+      const from = this.parts.length
+      this.burst(p, 'smoke', 1, 1.1, 0xdbe4ea, vel)
+      for (const puff of this.parts.slice(from)) {
+        puff.sx = 0.7 + speed * 0.045 + rand() * 0.5
+        puff.life = 0.4 + rand() * 0.45
+        puff.rise = 7
+        puff.thin = Math.min(0.62, speed * 0.024) * wet
+      }
+    }
+    if (c.kph > 25) for (const w of c.wheels) if (w.ground && !w.front) mist(w.point, c.kph / 3.6, c.vel)
+    let count = 0
+    for (const o of cars) {
+      if (count > 5) break
+      if (o.speed < 7 || o.crash || Math.hypot(o.x - c.pos.x, o.z - c.pos.z) > 42) continue
+      count++
+      const sin = Math.sin(o.yaw),
+        cos = Math.cos(o.yaw)
+      from.set(o.x + sin * 1.9, o.y + 0.1, o.z + cos * 1.9)
+      mist(from, o.speed, drift.set(-sin * o.speed, 0, -cos * o.speed))
+    }
+  }
   // One ribbon of rubber per wheel, along the way the tyre really moved. Each
   // piece starts where the last one ended. A straight skid is a single piece.
   skid(c, w) {
@@ -369,7 +397,8 @@ export class Effects {
     const way = w.point.clone().sub(last.end)
     if (way.length() < 0.1) return
     let { piece } = last
-    const alpha = 0.55 + 0.45 * w.slip,
+    // Rubber hardly sticks to a wet road.
+    const alpha = (0.55 + 0.45 * w.slip) * (1 - 0.7 * w.wet),
       yaw = Math.atan2(way.x, way.z)
     if (
       !piece ||
@@ -475,7 +504,7 @@ export class Effects {
         // Swell, turn slowly and dissolve. Right in front of the lens it would
         // only hide the road.
         const s = f.sx * (0.35 + 1.05 * Math.sqrt(k))
-        const alpha = Math.min(1, k * f.rise) * (1 - k) ** 1.3 * clamp((p.distanceTo(cam.position) - 3) / 7, 0, 1)
+        const alpha = f.thin * Math.min(1, k * f.rise) * (1 - k) ** 1.3 * clamp((p.distanceTo(cam.position) - 3) / 7, 0, 1)
         if (alpha > 0.015) {
           turn.setFromAxisAngle(ahead, f.spin + k * 0.9)
           smokeColor.set(f.c)
@@ -549,6 +578,8 @@ export class Effects {
 }
 const PI = Math.PI
 const ahead = new V(0, 0, 1),
+  from = new V(),
+  drift = new V(),
   turn = quat(),
   smokeColor = new T.Color(),
   evening = new T.Color(0.5, 0.42, 0.52)

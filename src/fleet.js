@@ -529,12 +529,13 @@ export class FleetRenderer {
     this.carRims.clear()
     this.cycleRims.clear()
     this.beams.clear()
-    if (this.stage.dusk && car && this.stage.mode !== 2) {
+    const lit = this.stage.headlights
+    if (lit && car && this.stage.mode !== 2) {
       const { w, l, com } = car.s
       nose.set(0, -0.05, -1).normalize().applyQuaternion(car.rot)
       for (const a of [-1, 1]) {
         const p = lamp.set(a * w * 0.33, 0.68 - com, -l * 0.5).applyQuaternion(car.rot).add(car.pos)
-        this.beam(p.x, p.y, p.z, nose, 11, 3, 0.3)
+        this.beam(p.x, p.y, p.z, nose, 11, 3, 0.3 * lit)
       }
     }
     for (let l of lights) l.intensity = 0
@@ -580,19 +581,19 @@ export class FleetRenderer {
               glows.push(x + p.x, y + p.y, z + p.z, this.stage.camera.quaternion, 0.583, 0.333, 1, amberGlow)
             }
         }
-        if (this.stage.dusk && !it.crash) {
+        if (lit && !it.crash) {
           nose.set(0, 0, -1).applyQuaternion(q)
           const at = len * 0.5 + 5
-          glows.push(x + nose.x * at, 0.045, z + nose.z * at, quat(-half, yaw), w * 2.6, 11, 1, roadGlow)
+          glows.push(x + nose.x * at, 0.045, z + nose.z * at, quat(-half, yaw), w * 2.6, 11, 1, roadGlow, lit)
         }
         for (let a of [-1, 1]) {
-          if (this.stage.dusk) {
+          if (lit) {
             const beam = new V(
               a * w * (large ? 0.3895 : 0.312),
               large ? 0.71 : h * 0.657 - 0.243,
               -len * 0.5 - 0.078
             ).applyQuaternion(q)
-            if (!it.crash) this.beam(x + beam.x, y + beam.y, z + beam.z, nose, 8, 2.4, 0.2)
+            if (!it.crash) this.beam(x + beam.x, y + beam.y, z + beam.z, nose, 8, 2.4, 0.2 * lit)
             const facing = Math.max(
               0,
               ((x - player.x) * Math.sin(yaw) + (z - player.z) * Math.cos(yaw)) / Math.sqrt(D + 0.1)

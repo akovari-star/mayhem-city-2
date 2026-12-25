@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync, utimesSync, rmSync, mkdirSync, existsSync 
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
-import { browserBinary } from './browser.mjs'
+import { browserBinary, dry } from './browser.mjs'
 const port = 5185
 const wait = ms => new Promise(r => setTimeout(r, ms))
 let server
@@ -20,7 +20,7 @@ function startServer() {
 }
 const prod = process.env.PROD === '1'
 if (!prod) await startServer()
-const browser = await chromium.launch({ executablePath: browserBinary(), headless: true, args: ['--enable-unsafe-webgpu'] })
+const browser = dry(await chromium.launch({ executablePath: browserBinary(), headless: true, args: ['--enable-unsafe-webgpu'] }))
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 const errors = []
 page.on('pageerror', e => errors.push(e.message.slice(0, 160)))

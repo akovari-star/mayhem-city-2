@@ -15,20 +15,19 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 export { T }
 export const PI = Math.PI,
   half = PI / 2
-export function canvas(w, h, paint, raw = false, readBack = raw) {
+export function canvas(w, h, paint, raw = false) {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
-  const g = c.getContext('2d', { willReadFrequently: readBack })
+  // Painted in ordinary memory. A canvas on the graphics card takes the browser
+  // up to 0.3 s to hand over as a texture, against 0.04 s for this.
+  const g = c.getContext('2d', { willReadFrequently: true })
   paint(g, w, h, c)
   const tex = new T.CanvasTexture(c)
   tex.colorSpace = raw ? T.NoColorSpace : T.SRGBColorSpace
   tex.anisotropy = 8
   return tex
 }
-// For a painter that reads its own pixels. A canvas on the graphics card would
-// stop and wait for them, about 0.1 s for each house front.
-export const readableCanvas = (w, h, paint) => canvas(w, h, paint, false, true)
 // Render new lettering into existing GPU textures without rebuilding
 // meshes or losing the active simulation when the player switches language.
 export function letteredCanvas(w, h, paint) {

@@ -60,6 +60,11 @@ for (const mode of ['gpu', 'gl']) {
         game.transport({ x, z, yaw: 0 })
         await pause(1200)
       }
+      // A shower.
+      const { weather } = game
+      weather.phase = 'rain'
+      Object.assign(weather.now, { rain: 1, damp: 1, clouds: 1 })
+      await pause(1500)
       // The evening, on a street and in a lane behind the shops. Changing the
       // time of day in the menu may build the new sky; the drive may not.
       const byDay = window.shaders

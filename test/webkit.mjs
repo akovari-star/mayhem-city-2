@@ -13,7 +13,7 @@ const engine = `const b = game.stage.renderer.backend, gl = b.isWebGPUBackend;
 return JSON.stringify([[true, 'the game runs', (gl ? 'WebGPU' : 'WebGL 2') + ', ' + navigator.userAgent]])`
 const run = (name, options, calls) =>
   webkit(name, url, {
-    setup: checks + '\nemulate(' + JSON.stringify(options) + ')',
+    setup: checks + '\nwindow.fixedWeather = "dry"\nemulate(' + JSON.stringify(options) + ')',
     scripts: [ready + engine, ...calls.map(c => checks + `\nreturn JSON.stringify(await ${c}(game))`)],
     flags: ['--shot', resolve('test-results/webkit-' + name + '.png')],
   })

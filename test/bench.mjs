@@ -4,18 +4,18 @@
 // HEADED=1 shows the browser window. RETINA=1 uses a 1728×1117 CSS viewport at 2×.
 import { chromium } from 'playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { browserBinary } from './browser.mjs'
+import { browserBinary, dry } from './browser.mjs'
 const url = process.env.URL || 'http://127.0.0.1:5184/'
 const label = process.env.LABEL || 'run'
 const quality = +(process.env.QUALITY ?? 2)
 const retina = process.env.RETINA === '1'
 const viewport = retina ? { width: 1728, height: 1117 } : { width: 1920, height: 1080 }
 const seconds = +(process.env.SECONDS || 6)
-const browser = await chromium.launch({
+const browser = dry(await chromium.launch({
   executablePath: browserBinary(),
   headless: process.env.HEADED !== '1',
   args: ['--enable-unsafe-webgpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
-})
+}))
 const settings = { language: 'hu', quality, adaptive: false, dusk: false, sound: false, music: false }
 async function open() {
   const context = await browser.newContext({ viewport, deviceScaleFactor: retina ? 2 : 1 })

@@ -55,7 +55,7 @@ export class LampNode extends T.AnalyticLightNode {
   setup(builder) {
     const place = positionWorld.xz.div(vec2(WIDTH * STEP, DEPTH * STEP)).add(0.5)
     // Light falls from eight metres up. Walls catch some of it as well.
-    const height = smoothstep(9, 3, positionWorld.y)
+    const height = smoothstep(3, 9, positionWorld.y).oneMinus()
     const facing = normalWorld.y.max(0).mul(0.6).add(0.4)
     builder.context.irradiance.addAssign(
       this.colorNode.mul(texture(this.light.map, place).r).mul(height).mul(facing)

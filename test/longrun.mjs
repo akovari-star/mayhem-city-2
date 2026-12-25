@@ -4,15 +4,15 @@ import { chromium } from 'playwright'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFileSync, mkdirSync } from 'node:fs'
-import { browserBinary } from './browser.mjs'
+import { browserBinary, dry } from './browser.mjs'
 
 const minutes = +(process.env.MINUTES || 10)
 const url = pathToFileURL(resolve('MAYHEM CITY 2.html')).href + '?bench'
-const browser = await chromium.launch({
+const browser = dry(await chromium.launch({
   executablePath: browserBinary(),
   headless: true,
   args: ['--enable-unsafe-webgpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--enable-precise-memory-info'],
-})
+}))
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
 const errors = []
 page.on('pageerror', e => errors.push(e.message))

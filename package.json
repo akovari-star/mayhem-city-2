@@ -25,6 +25,7 @@
     "test:reload": "node test/reload.mjs",
     "test:boot": "node test/boot.mjs",
     "test:scenery": "node test/scenery.mjs",
+    "test:weather": "node test/weather.mjs",
     "bench": "node test/bench.mjs"
   },
   "dependencies": {

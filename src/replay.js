@@ -124,6 +124,7 @@ export class Replay {
       itemRefs: items.slice(),
       itemPose,
       streams: g.fx.streams.map(s => s.p.clone()),
+      weather: g.weather.record(),
     })
     const oldest = now - SPAN
     while (this.frames.length && this.frames[0].t < oldest) this.frames.shift()
@@ -163,6 +164,7 @@ export class Replay {
       stage: { mode: g.stage.mode, orbit: g.stage.orbit, pitch: g.stage.pitch, yaw: g.stage.yaw, fov: g.stage.fov, shake: g.stage.shake },
       parts: g.fx.parts,
       streams: g.fx.streams,
+      weather: g.weather.now,
       vehicles: new Map(),
     }
     for (const f of this.frames)
@@ -207,6 +209,7 @@ export class Replay {
     for (const [o, v] of s.vehicles) Object.assign(o, v)
     g.fx.parts = s.parts
     g.fx.streams = s.streams
+    g.weather.now = s.weather
     g.fx.view = null
     g.props.view = null
     Object.assign(g.stage, s.stage)
@@ -451,6 +454,9 @@ export class Replay {
         if (b.t > before && b.t <= this.time) this.emit(new V(b.x, b.y, b.z), b.type, b.count, b.power, b.color)
     this.aim(h)
     const focus = this.player.pos
+    g.weather.replay(f.a.weather, f.b.weather, f.u)
+    g.weather.show(dt, this.player, focus.y - g.car.s.com)
+    g.crowd.rain = g.weather.now.rain
     g.props.update(focus, 0)
     g.traffic.render.draw(this.cars, focus, g.sim.time, this.player)
     g.crowd.draw(g.car)
