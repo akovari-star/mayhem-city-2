@@ -6,6 +6,7 @@ import { signal, roadWidth } from '../src/map.js'
 import { Batch } from '../src/kit.js'
 import { paintLaneArrows } from '../src/terrain.js'
 import { Flow } from '../src/flow.js'
+import { fleet } from '../src/fleet.js'
 
 await R.init()
 const sim = new Physics()
@@ -165,7 +166,9 @@ const last = drivers.map(o => ({ goal: o.destination, trips: o.trips, edge: o.ed
 const flowByDirection = [0, 0, 0, 0]
 let turns = 0
 let peak = 0,
-  passing = 0
+  passing = 0,
+  entries = 0,
+  lingering = 0
 for (let step = 0; step < duration / dt; step++) {
   t.step(dt, player, 0)
   sim.step()
@@ -217,6 +220,24 @@ for (let step = 0; step < duration / dt; step++) {
       if (c.node.lights) assert.notEqual(signal(c.node.x, c.node.z, !(c.dir % 2), t.lightTime), 'red')
     }
     log.crossing = o.crossing
+    // Nobody drives into a junction while the crossing direction has green, and
+    // hardly anyone is still in the middle of it.
+    const n = o.edge.to
+    if (n.lights && !n.through && !o.cop && !o.crash) {
+      const reach = fleet[o.type][2] / 2
+      const ahead = Math.max(
+        Math.abs(o.x - Math.sin(o.yaw) * reach - n.x) - roadWidth(n.x, true) / 2,
+        Math.abs(o.z - Math.cos(o.yaw) * reach - n.z) - roadWidth(n.z, false) / 2
+      )
+      const against = signal(n.x, n.z, !o.vert, t.lightTime) === 'green'
+      if (ahead < 0 && log.ahead >= 0 && log.to === n) {
+        entries++
+        assert.ok(!against, 'drove into the junction against the lights')
+      }
+      if (ahead < 0 && against && o.speed > 1) lingering++
+      log.ahead = ahead
+      log.to = n
+    }
     log.x = o.x
     log.z = o.z
   }
@@ -242,6 +263,9 @@ if (duration >= 600) {
   assert.ok(drivers.filter(o => o.trips > 1).length > drivers.length * 0.7)
 }
 assert.ok(turns > 0)
+assert.ok(entries > 500, 'junction entries are counted')
+assert.ok((lingering * dt * 10) / entries < 0.1, 'crossing traffic clears the junction before the green')
+console.log({ entries, lingering: +(lingering * dt * 10).toFixed(1) })
 console.log({ turns, flowByDirection, peak, passing, completed: drivers.filter(o => o.trips).length })
 sim.queue.free()
 sim.world.free()

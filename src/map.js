@@ -53,9 +53,12 @@ export function district(x, z) {
   }
   return res
 }
+// Between the two greens every light is red for two seconds. A driver who went
+// through on amber needs that long to clear the widest junction.
+export const signalCycle = 24
 export function signal(x, z, vertical, time) {
-  const t = (time + Math.abs(x * 3 + z) * 0.007 + (vertical ? 0 : 10)) % 20
-  return t < 8 ? 'green' : t < 9.5 ? 'amber' : 'red'
+  const t = (time + Math.abs(x * 3 + z) * 0.007 + (vertical ? 0 : signalCycle / 2)) % signalCycle
+  return t < 8 ? 'green' : t < 10 ? 'amber' : 'red'
 }
 export function bridge(z) {
   return z % 200 === 0 || Math.abs(z) === 700

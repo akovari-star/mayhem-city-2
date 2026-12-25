@@ -13,7 +13,7 @@ import {
   lanePosition,
   exitLane,
 } from './streets.js'
-import { roadWidth, signal, bridge } from './map.js'
+import { roadWidth, signal, signalCycle, bridge } from './map.js'
 import { fleet } from './fleet.js'
 import { random } from './sim.js'
 
@@ -275,8 +275,8 @@ export class Flow {
         // At the next green let a left turn through after a full cycle
         // only if the opposing traffic is stopped and can give way.
         const courtesy = turningLeft
-          ? it.wait > 20 && o.wait >= 1 && !o.crossing
-          : o.wait > 20 && it.wait >= 1 && !it.crossing
+          ? it.wait > signalCycle && o.wait >= 1 && !o.crossing
+          : o.wait > signalCycle && it.wait >= 1 && !it.crossing
         if (turningLeft !== courtesy) return false
       }
     }
@@ -293,7 +293,14 @@ export class Flow {
     const stop =
       working && (aspect === 'red' || (aspect === 'amber' && (it.speed < 1.6 || gap > it.speed ** 2 / 11)))
     if (it.crossing?.node === node) {
-      if (gap <= 0.05 || (!stop && (it.speed > 1 || traffic.sim.time - it.crossing.since < 0.6))) return true
+      // Held up at the line until the light changed: the permission has expired
+      // as long as the bumper can still stop short of the junction itself.
+      const expired = stop && gap + 2.7 > it.speed ** 2 / 12
+      if (
+        (gap <= 0.05 && !expired) ||
+        (!stop && (it.speed > 1 || traffic.sim.time - it.crossing.since < 0.6))
+      )
+        return true
       group.splice(group.indexOf(it), 1)
       it.crossing = null
     }
