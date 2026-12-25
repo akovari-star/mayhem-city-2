@@ -452,7 +452,7 @@ export class Replay {
     this.aim(h)
     const focus = this.player.pos
     g.props.update(focus, 0)
-    g.traffic.render.draw(this.cars, focus, g.sim.time)
+    g.traffic.render.draw(this.cars, focus, g.sim.time, this.player)
     g.crowd.draw(g.car)
     g.fx.update(dt, focus, g.city.near)
     g.stage.draw()

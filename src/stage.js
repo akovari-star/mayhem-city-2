@@ -1,10 +1,26 @@
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { T, half, canvas, pooled } from './kit.js'
-import { pass, vec4, uv, float, texture, reflector, screenUV, positionWorld } from 'three/tsl'
+import {
+  Fn,
+  If,
+  float,
+  pass,
+  positionWorld,
+  reflector,
+  screenUV,
+  smoothstep,
+  texture,
+  uniform,
+  uv,
+  vec2,
+  vec4,
+} from 'three/tsl'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { heavens, graphics, evening } from './surfaces.js'
 import { V, clamp, damp, angle, R } from './sim.js'
+import { fleet } from './fleet.js'
+import { LampLight, LampNode } from './lamps.js'
 export class Stage {
   // step(done) reports finished work to the loading bar.
   async init(step) {
@@ -73,6 +89,9 @@ export class Stage {
     this.hemi = new T.HemisphereLight(0xc8e3ff, 0xd4aba1, 0.8)
     this.headlamp = new T.SpotLight(0xffeed3, 0, 38, 0.51, 0.69, 1.48)
     scene.add(sun, sun.target, this.hemi, this.headlamp, this.headlamp.target)
+    renderer.library.addLight(LampNode, LampLight)
+    this.lamps = new LampLight()
+    scene.add(this.lamps)
     this.lampposts = []
     this.dusk = false
     this.bounce = new T.DirectionalLight(0xffeed9, 0.48)
@@ -84,13 +103,29 @@ export class Stage {
     const glow = bloom(frame, 0.175, 0.42, 1.18)
     const vignette = float(1.05).sub(uv().sub(0.5).length().pow(2).mul(0.46))
     this.basicPost = frame.add(glow).mul(vec4(vignette, vignette, vignette, 1))
+    // At high speed the edges of the picture streak away from the road ahead.
+    // The middle, with the car and the traffic to avoid, stays sharp.
+    this.rush = uniform(0)
+    const streaks = Fn(() => {
+      const at = uv(),
+        away = at.sub(0.5)
+      const sum = frame.sample(at).toVar()
+      If(this.rush.greaterThan(0.01), () => {
+        const edge = smoothstep(0.2, 0.62, away.mul(vec2(1, 0.72)).length())
+        const step = away.mul(edge).mul(this.rush).mul(-0.024)
+        for (let i = 1; i < 6; i++) sum.addAssign(frame.sample(at.add(step.mul(i))))
+        sum.divAssign(6)
+      })
+      return sum
+    })()
     const occlusion = ao(scenePass.getTextureNode('depth'), null, camera)
     occlusion.resolutionScale = 0.57
     occlusion.radius.value = 0.83
     occlusion.samples.value = 10
     occlusion.thickness.value = 1.44
     const factor = occlusion.getTextureNode().r.mul(0.63).add(0.37)
-    this.richPost = fxaa(this.basicPost.mul(vec4(factor, factor, factor, 1)))
+    const shade = vignette.mul(factor)
+    this.richPost = fxaa(streaks.add(glow).mul(vec4(shade, shade, shade, 1)))
     post.outputNode = this.richPost
     this.quality = 2
     this.scale = 1
@@ -103,6 +138,9 @@ export class Stage {
     this.shake = 0
     this.fov = 54
     this.orbitTimer = 0
+    this.closer = this.higher = 0
+    this.motion = true
+    this.fast = 0
     this.aim = new V()
     this.desired = new V()
   }
@@ -129,9 +167,10 @@ export class Stage {
     bounce.color.setHex(dusk ? 0x92acff : 0xffeed9)
     bounce.intensity = dusk ? 0.35 : 0.48
     this.headlamp.intensity = dusk ? 138 : 0
+    this.lamps.intensity = dusk ? 13 : 0
     for (const mat of [art.signs, pooled(art.signs)]) mat.emissiveIntensity = dusk ? 1.02 : 0.31
     art.shop.emissiveIntensity = dusk ? 1.44 : 0.32
-    for (const mat of art.facades) mat.emissiveIntensity = dusk ? 0.78 : 0
+    for (const mat of art.facades) mat.emissiveIntensity = dusk ? 1.7 : 0
   }
   resize() {
     const max = this.quality === 0 ? 1080 : this.quality === 1 ? 1620 : 2280
@@ -142,7 +181,8 @@ export class Stage {
     this.camera.aspect = innerWidth / innerHeight
     this.camera.updateProjectionMatrix()
   }
-  follow(c, dt, rear = false, snap = false) {
+  // others: vehicles that may stand between the lens and the player.
+  follow(c, dt, rear = false, snap = false, others = []) {
     const vel = Math.hypot(c.vel.x, c.vel.z),
       cam = this.camera
     const forward = c.yaw
@@ -160,7 +200,8 @@ export class Stage {
     let a = this.yaw + this.orbit + (rear ? Math.PI : 0)
     let d = [7.15, 9.3, 1.16, 6.65][this.mode] + Math.min(vel * 0.011, 0.62)
     let height = [2.57, 4.63, 1.4, 1.51][this.mode] + (c.s.h - 1.39)
-    if (cam.aspect < 1.28) d += Math.min(5, (1.28 - cam.aspect) * 4.7)
+    const extra = cam.aspect < 1.28 ? Math.min(5, (1.28 - cam.aspect) * 4.7) : 0
+    d += extra
     const hood = this.mode === 2 && !rear
     if (hood) {
       a = c.yaw
@@ -171,6 +212,13 @@ export class Stage {
       d = 6.2
     }
     let y = Math.max(c.pos.y - c.s.com, -3.9)
+    if (!hood) {
+      const [closer, higher] = this.clear(c, a, d, height, extra * 0.75, others)
+      this.closer = snap ? closer : damp(this.closer, closer, 3.2, dt)
+      this.higher = snap ? higher : damp(this.higher, higher, 3.2, dt)
+      d -= this.closer
+      height += this.higher
+    }
     const speedFov = Math.min(vel * 0.198, 12),
       fov = [54, 58, 68, 61][this.mode] + speedFov
     this.fov = snap ? fov : damp(this.fov, fov, 3, dt)
@@ -178,7 +226,11 @@ export class Stage {
       cam.fov = this.fov
       cam.updateProjectionMatrix()
     }
+    // From about 80 km/h, fully at 210.
+    this.fast = this.motion ? clamp((vel - 22) / 36, 0, 1) : 0
     this.aim.set(c.pos.x, y + 1.12, c.pos.z)
+    // Look down a little more from higher up, to keep the car in the picture.
+    const tip = hood ? 0 : this.higher * 0.045
     const h = height + this.pitch * d
     this.desired.set(c.pos.x + Math.sin(a) * d, y + Math.max(0.43, h), c.pos.z + Math.cos(a) * d)
     if (hood) this.desired.copy(new V(0, c.s.h - 0.013 - c.s.com, -0.78).applyQuaternion(c.rot).add(c.pos))
@@ -210,7 +262,7 @@ export class Stage {
     if (clipped) cam.lookAt(this.aim)
     else
       cam.rotation.set(
-        -(hood ? 0.064 : [0.12, 0.231, 0, 0.052][this.mode] + this.pitch * 0.89) -
+        -(hood ? 0.064 : [0.12, 0.231, 0, 0.052][this.mode] + tip + this.pitch * 0.89) -
           this.shake * (Math.random() - 0.5) * 0.11,
         a,
         0,
@@ -232,6 +284,38 @@ export class Stage {
         .applyQuaternion(c.rot)
         .add(c.pos)
     } else sun.position.set(x - 22, 109, z + 93)
+  }
+  // A vehicle waiting right behind the player used to fill the bottom of the
+  // picture, most of all on an upright phone. Returns how much closer (at most
+  // room) and how much higher the camera must go to look past it.
+  clear(c, a, d, height, room, others) {
+    let closer = 0,
+      higher = 0
+    const sin = Math.sin(a),
+      cos = Math.cos(a)
+    const low = Math.tan((this.camera.fov * Math.PI) / 360 + [0.12, 0.231, 0, 0.052][this.mode])
+    for (const o of others) {
+      const dx = o.x - c.pos.x,
+        dz = o.z - c.pos.z
+      if (Math.abs(dx) + Math.abs(dz) > 24 || Math.abs(o.y - c.pos.y) > 2) continue
+      const [w, h, length] = fleet[o.type]
+      const along = dx * sin + dz * cos,
+        side = Math.abs(dx * cos - dz * sin)
+      const turn = Math.abs(Math.cos(o.yaw - a)),
+        cross = Math.sqrt(1 - turn * turn)
+      const near = along - (turn * length + cross * w) / 2,
+        far = along + (turn * length + cross * w) / 2
+      if (near < 2.2 || near > d || far < d - room - 3 || side > (turn * w + cross * length) / 2 + 0.7) continue
+      const pull = Math.min(room, d - near + 0.35)
+      closer = Math.max(closer, pull)
+      const gap = d - pull - near + 0.5
+      if (gap <= 0.5) continue
+      // Clear the bonnet at the near end and the roof behind it.
+      const tall = h > 1.8
+      const need = Math.max((tall ? h : h * 0.66) + gap * low, tall ? 0 : h + (gap - 1.3) * low)
+      higher = Math.max(higher, need - height)
+    }
+    return [closer, clamp(higher, 0, 2.3)]
   }
   // The renderer builds a shader the first time it meets a material on a new
   // kind of mesh, on the game's own thread. Left to the drive, the first frame
@@ -296,6 +380,9 @@ export class Stage {
   }
   draw() {
     const high = this.quality === 2
+    // Only cameras that follow the car set it again for the next picture.
+    this.rush.value = this.fast
+    this.fast = 0
     if (this.road) this.road.material = high ? this.art.wet : this.art.road
     const output = high ? this.richPost : this.basicPost
     if (output !== this.post.outputNode) {

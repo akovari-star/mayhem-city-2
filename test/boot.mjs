@@ -60,11 +60,26 @@ for (const mode of ['gpu', 'gl']) {
         game.transport({ x, z, yaw: 0 })
         await pause(1200)
       }
-      return { damage: game.car.damage, wrecks }
+      // The evening, on a street and in a lane behind the shops. Changing the
+      // time of day in the menu may build the new sky; the drive may not.
+      const byDay = window.shaders
+      game.settings.dusk = true
+      game.syncSettings()
+      await pause(300)
+      const sky = window.shaders - byDay
+      for (const [x, z] of [
+        [0, 60],
+        [250, 250],
+      ]) {
+        game.transport({ x, z, yaw: 0 })
+        await pause(1200)
+      }
+      return { damage: game.car.damage, wrecks, sky }
     })
-    const late = (await page.evaluate(() => window.shaders)) - ready
+    const late = (await page.evaluate(() => window.shaders)) - ready - drive.sky
     console.log(mode, { steps: new Set(bar).size, ready, late, ...drive })
     assert.ok(drive.wrecks > 0, 'the drive includes a wreck')
+    assert.ok(drive.sky <= 1, 'the evening only needs its sky')
     assert.equal(late, 0, 'no shader is built during the drive')
     assert.deepEqual(errors, [])
   } finally {

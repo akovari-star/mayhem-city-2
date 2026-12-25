@@ -878,6 +878,6 @@ export class Traffic {
     }
   }
   draw(p) {
-    this.render.draw(this.all, p.pos, this.sim.time)
+    this.render.draw(this.all, p.pos, this.sim.time, p)
   }
 }

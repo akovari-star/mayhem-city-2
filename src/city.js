@@ -5,6 +5,7 @@ import { T, Batch, PI, half, quat, group, letteredCanvas, material } from './kit
 import { TAU, upYaw, random } from './sim.js'
 import { roadsX, roadsZ, roadWidth, bridge } from './map.js'
 import { signUV } from './surfaces.js'
+import { alleySides, backs, wallColor, wallKind } from './alleys.js'
 import { Terrain } from './terrain.js'
 import { Plants } from './plants.js'
 import { Market } from './market.js'
@@ -134,7 +135,7 @@ export class City {
     this.near = []
   }
   translate() {
-    for (const mat of [this.art.signs, this.advert, this.interior]) mat.map.redraw()
+    for (const mat of [this.art.signs, this.art.backs, this.advert, this.interior]) mat.map.redraw()
   }
   boardwalk() {
     const pier = { x: 562, z: 0, pier: true, props: [], buildings: [], detail: null }
@@ -409,6 +410,14 @@ export class City {
         seed: (r() * 100000) | 0,
       }
       block.buildings.push(data)
+      for (const side of backs(data)) {
+        const { yaw, width, door } = side
+        const sin = Math.sin(yaw),
+          cos = Math.cos(yaw)
+        b.plane(wallColor[wallKind(data)], side.x + sin * 0.02, 2.3, side.z + cos * 0.02, width, 4.4, yaw)
+        // The lamp above the back door.
+        this.stage.lamps.add(side.x + cos * door + sin * 1.2, side.z - sin * door + cos * 1.2, 9, 1.15)
+      }
       if (open) {
         this.sim.box(X, (H + 4.26) / 2, Z, w, H - 4.26, d)
         this.sim.box(X - dirX * (w / 2 - 0.17), 2.21, Z, 0.34, 4.42, d)
@@ -532,12 +541,15 @@ export class City {
       g = new Batch(),
       t = new Batch(),
       s = new Batch(),
+      wall = new Batch(),
       l = new Batch(),
       ad = new Batch(),
       interiors = new Batch(),
       shadow = new Batch()
     const A = this.art
-    for (const { x, z, w, d, H, style, shop, ax, az, open, poster, vertical, seed } of block.buildings) {
+    for (const building of block.buildings) {
+      const { x, z, w, d, H, style, shop, ax, az, open, poster, vertical, seed } = building
+      alleySides(building, wall, b, l)
       if (open) furnish({ x, z, w, d, ax, az, shop }, b, s, l, interiors)
       let r = random(seed),
         modern = style < 3
@@ -669,6 +681,7 @@ export class City {
       s.plane(white, block.x, 5.26, block.z + 26.7, 9, 1.22, 0, signUV(11))
     }
     b.build(root, A.basic)
+    wall.build(root, A.backs, false)
     g.build(root, A.shop, false)
     t.build(root, A.tint, false)
     s.build(root, A.signs, false)
@@ -677,15 +690,22 @@ export class City {
     ad.build(root, this.advert, false)
     shadow.build(root, A.shadow, false, false)
   }
-  update(pos) {
+  // all: build everything in range now, behind the title screen.
+  update(pos, all = false) {
     this.coast.update(this.sim.time)
     this.art.water.normalMap.offset.set(this.sim.time * 0.023, this.sim.time * 0.037)
     this.near.length = 0
     this.plants.clear()
     const range = this.stage.quality > 0 ? 190 : 135
+    let next = null
     for (let block of this.blocks) {
       const d = Math.hypot(block.x - pos.x, block.z - pos.z)
-      if (d < range && !block.detail) this.detail(block)
+      if (d < range && !block.detail) {
+        // One block per picture, the nearest first. Several at once would show
+        // as a short stop at every other junction.
+        if (all || d < 90) this.detail(block)
+        else if (!next || d < next.d) next = { block, d }
+      }
       if (block.detail) {
         block.detail.visible = d < range + 25
         if (d > range + 185) {
@@ -702,6 +722,7 @@ export class City {
         }
       }
     }
+    if (next) this.detail(next.block)
     this.plants.flush()
   }
 }

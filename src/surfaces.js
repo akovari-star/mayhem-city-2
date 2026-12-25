@@ -1,6 +1,7 @@
 import { t } from './i18n.js'
-import { T, canvas, readableCanvas, letteredCanvas, tile, flat, material, shadowMap, glowMap } from './kit.js'
+import { T, canvas, readableCanvas, letteredCanvas, tile, flat, material, shadowMap, glowMap, beamMap } from './kit.js'
 import { random, clamp, mix, TAU } from './sim.js'
+import { wallMaterial } from './alleys.js'
 const rng = random(26182)
 const lut = Float32Array.from({ length: 65536 }, rng)
 const smooth = t => t * t * (3 - 2 * t)
@@ -656,6 +657,7 @@ export async function graphics(step) {
   const road = asphalt()
   await step(0.5)
   const pave = paving()
+  const backs = wallMaterial()
   const facades = []
   for (let i = 0; i < 8; i++) {
     facades.push(facade(i))
@@ -666,6 +668,7 @@ export async function graphics(step) {
     road,
     pave,
     facades,
+    backs,
     metal,
     basic,
     matte: material({ vertexColors: true, side: T.DoubleSide }),
@@ -696,6 +699,15 @@ export async function graphics(step) {
       blending: T.AdditiveBlending,
       depthWrite: false,
       fog: false,
+    }),
+    beam: flat(0xffffff, {
+      map: beamMap(),
+      vertexColors: true,
+      transparent: true,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+      side: T.DoubleSide,
     }),
     decal: material({
       vertexColors: true,

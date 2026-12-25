@@ -1,7 +1,7 @@
 import { indicator } from './streets.js'
 import { crush, shatter } from './crush.js'
 import { T, Batch, Pool, PI, half, quat, planeGeo, horiz, geometry } from './kit.js'
-import { V } from './sim.js'
+import { V, Q } from './sim.js'
 import { signUV } from './surfaces.js'
 const orange = 0xff8911,
   red = 0xc82322,
@@ -424,6 +424,7 @@ export class FleetRenderer {
     this.cycleRims = new Pool(stage.scene, wheelDetail(true), stage.art.metal, 106, false)
     this.shadows = new Pool(stage.scene, planeGeo, stage.art.shadow, 230, false, false)
     this.glows = new Pool(stage.scene, planeGeo, stage.art.flare, 780, false, false)
+    this.beams = new Pool(stage.scene, planeGeo, stage.art.beam, 220, false, false)
     this.lights = []
     for (let i = 0; i < 4; i++) {
       let l = new T.PointLight(0xff1111, 0, 16, 1.5)
@@ -499,13 +500,43 @@ export class FleetRenderer {
     }
     group.userData.applied = it.hits.length
   }
-  draw(vehicles, player, time) {
+  // A beam always turns its flat side to the lens. Looking along it, there is
+  // little to see.
+  beam(x, y, z, forward, long, wide, strength) {
+    const look = axis.set(x, y, z).sub(this.stage.camera.position).normalize()
+    across.crossVectors(forward, look)
+    const open = across.length()
+    if (open < 0.05) return
+    across.divideScalar(open)
+    basis.makeBasis(across, forward, look.crossVectors(across, forward))
+    this.beams.push(
+      x + forward.x * long * 0.5,
+      y + forward.y * long * 0.5,
+      z + forward.z * long * 0.5,
+      turn.setFromRotationMatrix(basis),
+      wide,
+      long,
+      1,
+      beamGlow.copy(headGlow).multiplyScalar(strength * Math.min(1, open * 1.6))
+    )
+  }
+  // car: the player's own car, while its headlights are in use.
+  draw(vehicles, player, time, car) {
     for (let list of Object.values(this.pools)) for (let [p] of list) p.clear()
     const { shadows, glows, lights } = this
     shadows.clear()
     glows.clear()
     this.carRims.clear()
     this.cycleRims.clear()
+    this.beams.clear()
+    if (this.stage.dusk && car && this.stage.mode !== 2) {
+      const { w, l, com } = car.s
+      nose.set(0, -0.05, -1).normalize().applyQuaternion(car.rot)
+      for (const a of [-1, 1]) {
+        const p = lamp.set(a * w * 0.33, 0.68 - com, -l * 0.5).applyQuaternion(car.rot).add(car.pos)
+        this.beam(p.x, p.y, p.z, nose, 11, 3, 0.3)
+      }
+    }
     for (let l of lights) l.intensity = 0
     for (const g of this.wrecks.values()) g.visible = false
     let k = 0
@@ -549,6 +580,11 @@ export class FleetRenderer {
               glows.push(x + p.x, y + p.y, z + p.z, this.stage.camera.quaternion, 0.583, 0.333, 1, amberGlow)
             }
         }
+        if (this.stage.dusk && !it.crash) {
+          nose.set(0, 0, -1).applyQuaternion(q)
+          const at = len * 0.5 + 5
+          glows.push(x + nose.x * at, 0.045, z + nose.z * at, quat(-half, yaw), w * 2.6, 11, 1, roadGlow)
+        }
         for (let a of [-1, 1]) {
           if (this.stage.dusk) {
             const beam = new V(
@@ -556,6 +592,7 @@ export class FleetRenderer {
               large ? 0.71 : h * 0.657 - 0.243,
               -len * 0.5 - 0.078
             ).applyQuaternion(q)
+            if (!it.crash) this.beam(x + beam.x, y + beam.y, z + beam.z, nose, 8, 2.4, 0.2)
             const facing = Math.max(
               0,
               ((x - player.x) * Math.sin(yaw) + (z - player.z) * Math.cos(yaw)) / Math.sqrt(D + 0.1)
@@ -617,9 +654,17 @@ export class FleetRenderer {
     this.cycleRims.flush()
     shadows.flush()
     glows.flush()
+    this.beams.flush()
   }
 }
-
+const axis = new V(),
+  across = new V(),
+  nose = new V(),
+  lamp = new V(),
+  basis = new T.Matrix4(),
+  turn = new Q(),
+  beamGlow = new T.Color(),
+  roadGlow = new T.Color(0.3, 0.21, 0.12)
 const headGlow = new T.Color(1.62, 1.25, 0.84)
 
 const amberGlow = new T.Color(2.0, 0.62, 0.034)

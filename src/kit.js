@@ -198,7 +198,7 @@ const identity = new Q(),
 // Here the place and tint of a copy are ordinary geometry attributes, so all
 // pools of a material share one shader. Three rows of the matrix are enough,
 // and keep the geometry within the eight vertex buffers WebGPU guarantees.
-const tint = varyingProperty('vec3', 'vPoolTint')
+const tint = varyingProperty('vec4', 'vPoolTint')
 const place = Fn(() => {
   const [x, y, z] = ['poolX', 'poolY', 'poolZ'].map(name => attribute(name, 'vec4'))
   const matrix = mat4(
@@ -208,7 +208,7 @@ const place = Fn(() => {
     vec4(x.w, y.w, z.w, 1)
   )
   normalLocal.assign(transformNormal(normalLocal, matrix))
-  tint.assign(attribute('poolTint', 'vec3'))
+  tint.assign(attribute('poolTint', 'vec4'))
   return matrix.mul(positionLocal).xyz
 })()
 const variants = new Map()
@@ -222,7 +222,7 @@ export function pooled(material) {
     for (const key of Object.keys(material))
       if (key !== 'uuid' && key !== '_listeners') variant[key] = material[key]
     variant.positionNode = place
-    variant.colorNode = materialColor.mul(vec4(tint, 1))
+    variant.colorNode = materialColor.mul(tint)
     variants.set(material, variant)
   }
   return variant
@@ -237,8 +237,8 @@ export class Pool {
     const g = new T.InstancedBufferGeometry()
     g.setIndex(geo.index)
     for (const name in geo.attributes) g.setAttribute(name, geo.attributes[name])
-    this.rows = ['poolX', 'poolY', 'poolZ', 'poolTint'].map((name, i) => {
-      const row = new T.InstancedBufferAttribute(new Float32Array(capacity * (i < 3 ? 4 : 3)), i < 3 ? 4 : 3)
+    this.rows = ['poolX', 'poolY', 'poolZ', 'poolTint'].map(name => {
+      const row = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
       g.setAttribute(name, row)
       return row
     })
@@ -252,7 +252,8 @@ export class Pool {
   clear() {
     this.count = 0
   }
-  push(x, y, z, q, sx = 1, sy = sx, sz = sx, c = 0xffffff) {
+  // alpha only shows on transparent materials.
+  push(x, y, z, q, sx = 1, sy = sx, sz = sx, c = 0xffffff, alpha = 1) {
     const i = this.count
     if (i >= this.cap) return
     this.count++
@@ -261,7 +262,9 @@ export class Pool {
       const a = this.rows[r].array
       for (let j = 0; j < 4; j++) a[i * 4 + j] = e[j * 4 + r]
     }
-    col.set(c).toArray(this.rows[3].array, i * 3)
+    const tints = this.rows[3].array
+    col.set(c).toArray(tints, i * 4)
+    tints[i * 4 + 3] = alpha
   }
   flush() {
     const o = this.mesh
@@ -288,6 +291,39 @@ export function glowMap() {
       grad.addColorStop(u, 'rgba(255,255,255,' + a + ')')
     g.fillStyle = grad
     g.fillRect(0, 0, 128, 128)
+  })
+}
+// A puff of smoke: a few soft balls of different sizes, not one round spot.
+export function puffMap() {
+  return canvas(128, 128, g => {
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4,
+        d = Math.sqrt(i / 26) * 33,
+        r = 33 - i * 0.62
+      const x = 64 + Math.cos(a) * d,
+        y = 64 + Math.sin(a) * d
+      const ball = g.createRadialGradient(x, y - r * 0.2, 0, x, y, r)
+      const light = 255 - (i % 5) * 9
+      ball.addColorStop(0, `rgba(${light},${light},${light},0.34)`)
+      ball.addColorStop(1, `rgba(${light},${light},${light},0)`)
+      g.fillStyle = ball
+      g.fillRect(0, 0, 128, 128)
+    }
+  })
+}
+// A headlight beam in the air: narrow at the lamp (bottom), wide and faint at
+// the far end.
+export function beamMap() {
+  return canvas(64, 128, (g, w, h) => {
+    const image = g.createImageData(w, h)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const v = 1 - (y + 0.5) / h,
+          u = Math.abs((x + 0.5) / w - 0.5) / (0.07 + 0.42 * v)
+        const light = Math.max(0, 1 - u * u) ** 2 * (1 - v) ** 1.6 * Math.min(1, v * 14)
+        image.data.set([255, 255, 255, 255 * light], (y * w + x) * 4)
+      }
+    g.putImageData(image, 0, 0)
   })
 }
 export function shadowMap() {

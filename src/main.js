@@ -160,7 +160,7 @@ class Game {
     this.reportAt = 0
     this.changeCar(0, true)
     this.hud.translate(this)
-    this.city.update(this.car.pos)
+    this.city.update(this.car.pos, true)
     this.crowd.spawn(this.car.pos)
     this.bindWorld()
     if (this.settings.baby) this.setBaby(true)
@@ -251,6 +251,7 @@ class Game {
     const pref = this.settings
     this.stage.lighting(pref.dusk)
     this.stage.flashing = pref.flashing && !pref.baby
+    this.stage.motion = pref.shake && !pref.baby
     $('#audio').innerHTML = icon(pref.sound ? 'sound' : 'mute')
     $('#audio').setAttribute('aria-pressed', String(pref.sound))
     if (!pref.adaptive && this.stage.scale !== 1) {
@@ -546,7 +547,7 @@ class Game {
   travel(point) {
     this.hud.guide()
     this.transport({ ...point, ...this.traffic.clearRoad(point) })
-    this.city.update(this.car.pos)
+    this.city.update(this.car.pos, true)
     this.crowd.populate(this.car)
     this.repair(true)
     this.hud.event(point.name, point.type)
@@ -976,7 +977,7 @@ class Game {
         }
       this.model.update(ground)
       const rear = this.padLook || !!this.keys.KeyX
-      stage.follow(c, h, rear, this.snap)
+      stage.follow(c, h, rear, this.snap, traffic.all)
       this.snap = false
       this.model.root.visible = stage.mode !== 2 || rear
       traffic.draw(c)

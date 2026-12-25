@@ -24,6 +24,7 @@
     "test:mc2": "node test/replay.mjs",
     "test:reload": "node test/reload.mjs",
     "test:boot": "node test/boot.mjs",
+    "test:scenery": "node test/scenery.mjs",
     "bench": "node test/bench.mjs"
   },
   "dependencies": {

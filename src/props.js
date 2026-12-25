@@ -460,6 +460,7 @@ export class Props {
     this.fx = fx
     this.sim = sim
     this.active = new Set()
+    for (const it of city.props) if (it.type === 'lamp') stage.lamps.set(it, true)
     this.pools = {}
     for (let type in spec)
       if (!['palm', 'tree'].includes(type))
@@ -723,6 +724,7 @@ export class Props {
             1
           )
         const scale = it.span || 1
+        if (type === 'lamp') this.stage.lamps.set(it, !broken && !loose)
         if (broken || loose) {
           const rot = new Q().copy(pose ? pose.q : it.body.rotation()),
             p = new V(0, -h / 2, 0).applyQuaternion(rot).add(pose ? pose.p : it.body.translation())

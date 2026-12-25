@@ -1,5 +1,5 @@
-import { T, canvas, Pool, Batch, quat, half, planeGeo, boxGeo, sphereG, cylG, flat } from './kit.js'
-import { V, R, TAU, upYaw } from './sim.js'
+import { T, canvas, puffMap, Pool, Batch, quat, half, planeGeo, boxGeo, sphereG, cylG, flat } from './kit.js'
+import { V, R, TAU, upYaw, clamp, angle } from './sim.js'
 const rand = Math.random
 const colorPick = a => a[Math.floor(rand() * a.length)]
 // Flattened blades catch the light on the far edge of the impression.
@@ -52,7 +52,7 @@ export class Effects {
     this.impressions = []
     const A = stage.art,
       scene = stage.scene
-    const soft = flat(0xffffff, { transparent: true, map: A.glow, depthWrite: false, opacity: 0.57 })
+    const soft = flat(0xffffff, { transparent: true, map: puffMap(), depthWrite: false, opacity: 0.62 })
     const ink = flat(0xffffff, {
       transparent: true,
       opacity: 0.5,
@@ -174,6 +174,8 @@ export class Effects {
         c,
         g,
         drag,
+        spin: rand() * TAU,
+        rise: 9,
         q: quat(rand() * TAU, rand() * TAU, rand() * TAU),
         ground: p.y < -0.6 ? -4.12 : 0.088,
       })
@@ -334,21 +336,61 @@ export class Effects {
         this.burst(p, 'smoke', 2, 1.3, 0xf2f4f7)
       }
       for (const w of c.wheels)
-        if (w.ground && w.slip > 0.47 && c.kph > 11) this.burst(w.point, 'smoke', 1, 1.61, 0xd0cebf)
+        if (w.ground && w.slip > 0.47 && c.kph > 11) {
+          const from = this.parts.length
+          this.burst(w.point, 'smoke', 1, 1.3, 0xdedbd0, c.vel)
+          // Tyre smoke hangs around and swells more than smoke from the engine.
+          // It thickens behind the car, not over it.
+          for (const puff of this.parts.slice(from)) {
+            puff.sx *= 1.25 + w.slip * 0.75
+            puff.life *= 1.35
+            puff.rise = 4
+          }
+        }
       this.lastSmoke = 0.042
     }
     if (this.lastTrack <= 0) {
-      for (const w of c.wheels)
-        if (w.ground && w.slip > 0.39 && c.kph > 6) {
-          this.tracks.push({
-            p: w.point.clone(),
-            q: quat(-half, c.yaw + w.steer),
-            life: 28,
-            len: Math.max(0.26, c.kph / 123),
-          })
-        }
+      for (const w of c.wheels) this.skid(c, w)
       this.lastTrack = 0.019
     }
+  }
+  // One ribbon of rubber per wheel, along the way the tyre really moved. Each
+  // piece starts where the last one ended. A straight skid is a single piece.
+  skid(c, w) {
+    const last = w.mark
+    if (!w.ground || w.slip < 0.39 || c.kph < 6 || (last && last.end.distanceToSquared(w.point) > 16)) {
+      w.mark = null
+      return
+    }
+    if (!last) {
+      w.mark = { end: w.point.clone(), piece: null }
+      return
+    }
+    const way = w.point.clone().sub(last.end)
+    if (way.length() < 0.1) return
+    let { piece } = last
+    const alpha = 0.55 + 0.45 * w.slip,
+      yaw = Math.atan2(way.x, way.z)
+    if (
+      !piece ||
+      piece.len > 4 ||
+      Math.abs(angle(yaw - piece.yaw)) > 0.035 ||
+      Math.abs(way.y) > 0.015 ||
+      Math.abs(alpha - piece.alpha) > 0.12 ||
+      !this.tracks.includes(piece)
+    ) {
+      const across = Math.abs(Math.sin(yaw - c.yaw - w.steer))
+      piece = { from: last.end.clone(), p: new V(), wide: 0.246 + 0.17 * across, alpha }
+      this.tracks.push(piece)
+    }
+    way.copy(w.point).sub(piece.from)
+    piece.len = way.length()
+    piece.yaw = Math.atan2(way.x, way.z)
+    piece.p.copy(piece.from).addScaledVector(way, 0.5)
+    piece.q = quat(-half - Math.asin(clamp(way.y / piece.len, -1, 1)), piece.yaw)
+    piece.life = 40
+    last.end.copy(w.point)
+    last.piece = piece
   }
   update(dt, player, blocks) {
     const pool = this.pools,
@@ -430,9 +472,17 @@ export class Effects {
       }
       const k = f.t / f.life
       if (type === 'smoke') {
-        q.copy(cam.quaternion)
-        const s = f.sx * (k * 0.73 + 0.22)
-        pool.smoke.push(p.x, p.y, p.z, q, s * (1 - k ** 4), s * (1 - k ** 4), 1, f.c)
+        // Swell, turn slowly and dissolve. Right in front of the lens it would
+        // only hide the road.
+        const s = f.sx * (0.35 + 1.05 * Math.sqrt(k))
+        const alpha = Math.min(1, k * f.rise) * (1 - k) ** 1.3 * clamp((p.distanceTo(cam.position) - 3) / 7, 0, 1)
+        if (alpha > 0.015) {
+          turn.setFromAxisAngle(ahead, f.spin + k * 0.9)
+          smokeColor.set(f.c)
+          if (this.stage.dusk) smokeColor.multiply(evening)
+          // Lifted, or the road would cut it off in a straight line.
+          pool.smoke.push(p.x, p.y + s * 0.4, p.z, q.copy(cam.quaternion).multiply(turn), s, s, 1, smokeColor, alpha)
+        }
       } else {
         if (type === 'sparks') q.setFromUnitVectors(new V(0, 0, 1), v.clone().normalize())
         else if (type !== 'water' && p.y > f.ground + 0.02) q.multiply(quat(dt * 5, dt * 4, dt * 2))
@@ -469,7 +519,17 @@ export class Effects {
       .slice(-735)
     this.tracks = this.tracks.filter(it => {
       const p = it.p
-      pool.tracks.push(p.x, p.y + 0.018, p.z, it.q, 0.246, it.len + 0.15, 1, 0x15151a)
+      pool.tracks.push(
+        p.x,
+        p.y + 0.018,
+        p.z,
+        it.q,
+        it.wide,
+        it.len + 0.012,
+        1,
+        0x15151a,
+        it.alpha * Math.min(1, it.life / 8)
+      )
       return (it.life -= live) > 0
     })
     this.impressions = this.impressions.filter(it => {
@@ -488,3 +548,7 @@ export class Effects {
   }
 }
 const PI = Math.PI
+const ahead = new V(0, 0, 1),
+  turn = quat(),
+  smokeColor = new T.Color(),
+  evening = new T.Color(0.5, 0.42, 0.52)
