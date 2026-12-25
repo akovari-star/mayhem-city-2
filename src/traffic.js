@@ -4,6 +4,7 @@ import { V, R, random, clamp, angle, upYaw, mix, Y } from './sim.js'
 import { lane, roadWidth, ramps, curvePoint, causeway } from './map.js'
 import { FleetRenderer, fleet, small } from './fleet.js'
 import { unitsFor } from './wanted.js'
+import { Chase } from './chase.js'
 import { vehicleValue } from './ledger.js'
 import {
   dx,
@@ -103,6 +104,7 @@ export class Traffic {
     this.fx = fx
     if (stage.scene) this.render = new FleetRenderer(stage)
     this.flow = new Flow()
+    this.chase = new Chase(this)
     this.vehicles = []
     this.patrols = []
     this.cells = new Map()
@@ -217,7 +219,11 @@ export class Traffic {
     this.all = near.slice(0, this.capacity)
     for (const o of this.all) o.local = true
     for (const o of this.vehicles) {
-      if (o.body && (!o.local || o.range > (o.crash ? 95 : 56) ** 2)) this.deactivate(o)
+      if (
+        o.body &&
+        (!o.local || o.range > (o.crash ? 95 : o.cop || o.hunt || o.escort > this.sim.time ? 92 : 56) ** 2)
+      )
+        this.deactivate(o)
     }
   }
   arrive(car) {
@@ -270,6 +276,16 @@ export class Traffic {
     let m = fleet[it.type][3]
     const dv = j / m
     if (j < Math.max(58, m * 1.35)) return
+    // Pushing and boxing in are part of the job of a chasing patrol. Only a real
+    // crash puts it out of action.
+    if ((it.hunt || it.cop) && !it.crash) {
+      if (dv < (o?.cop ? 10 : o?.kind === 'player' ? 7.5 : 6)) {
+        if (dv > 1.6) this.fx.burst(p, 'sparks', 8, 4)
+        return
+      }
+      it.fault = o?.kind === 'player' && this.rammed(it, o)
+      it.hunt = it.slot = null
+    }
     if (!small(it.type) && this.sim.time - (it.dentedAt ?? -1) > 0.09) {
       it.dentedAt = this.sim.time
       const center = it.body.translation(),
@@ -333,6 +349,15 @@ export class Traffic {
       this.panic(it)
     } else this.onCrash?.(it, o, j, p, true)
   }
+  // Did the patrol drive into the player rather than the other way round?
+  rammed(it, o) {
+    const x = o.pos.x - it.x,
+      z = o.pos.z - it.z,
+      n = Math.hypot(x, z) || 1
+    const own = (-Math.sin(it.yaw) * x - Math.cos(it.yaw) * z) * (it.speed / n),
+      theirs = -(o.prevVel.x * x + o.prevVel.z * z) / n
+    return own > theirs + 1
+  }
   panic(it) {
     for (let o of this.all) if (!o.cop && !o.crash && dist(it, o) < 24) o.panic = 1 + r() * 1.9
   }
@@ -344,6 +369,7 @@ export class Traffic {
   }
   release(it) {
     it.cop = it.sight = false
+    this.chase.leave(it)
     it.observation = null
     it.role = null
     it.pass = null
@@ -390,6 +416,11 @@ export class Traffic {
       for (const o of this.cops) {
         o.sight = this.sees(o, player, tier)
         if (o.sight) this.inSight = true
+        // Cars around a unit off its lane need a body to be driven round, and
+        // they need it before the unit gets its own.
+        o.escorted = this.chase.wantsBody(o)
+        if (o.escorted)
+          for (const near of this.all) if (!near.body && dist(near, o) < 38) near.escort = this.sim.time + 0.5
       }
       // A passing patrol can radio in a sighting even if dispatch has
       // already assigned all pursuit slots. No reports through buildings.
@@ -429,7 +460,7 @@ export class Traffic {
     }
     if (!chosen) return
     if (relief) {
-      if (best + 65 >= routeCost(relief, this.goal, crossing) + Math.min(relief.wait, 6) * 16) return
+      if (best + 65 >= routeCost(relief, this.goal, crossing) + Math.min(relief.wait, 14) * 16) return
       this.cops.splice(this.cops.indexOf(relief), 1)
       this.release(relief)
     }
@@ -443,7 +474,7 @@ export class Traffic {
   }
   // Temporarily use the adjacent opposing lane to clear a queue. Retain the
   // road edge and merge back before the next junction. No blind passes.
-  bypass(it, player, leader, tier) {
+  bypass(it, player, leader) {
     const d = it.dir,
       edge = it.edge,
       reach = remaining(it)
@@ -454,19 +485,13 @@ export class Traffic {
       edge.fly ||
       it.outer ||
       it.change > 0 ||
-      reach < 16 ||
+      (reach < 16 && !it.pass) ||
       (it.pass && it.pass.edge !== edge)
     )
       return null
     if (
       !it.pass &&
-      (!leader ||
-        leader.cop ||
-        tier < 3 ||
-        reach < 38 ||
-        leader.dir !== d ||
-        leader.speed > it.speed + 1 ||
-        leader.speed > 11)
+      (!leader || leader.cop || leader.dir !== d || leader.speed > it.speed + 1 || leader.speed > 11)
     )
       return null
     const laneX = -lanePosition(it, edge, false)
@@ -490,6 +515,19 @@ export class Traffic {
         for (let o = this.cells.get(bin + 64 * i + j); o; o = o.link)
           if (o !== it && !this.background(o) && !clear(o, o.speed * Math.cos(o.yaw - d * half))) return null
     return blocked ? it.pass || { edge, offset: laneX } : null
+  }
+  // No lane is free: the siren opens a gap between the two queues, or between the
+  // two lanes of an avenue, just wide enough for one car.
+  squeeze(it, leader) {
+    const edge = it.edge
+    if (it.turn || it.crossing || edge.coast || edge.fly) return null
+    if (it.pass?.centre) return it.pass.edge === edge ? it.pass : null
+    if (it.wait < 1.2 || !leader || leader.speed > 1.5 || leader.crash) return null
+    return {
+      edge,
+      centre: true,
+      offset: edge.lanes === 2 ? roadWidth(edge.road, !(edge.d % 2)) * 0.246 : 0.1,
+    }
   }
   // Follow the centre of the assigned lane, including through the two
   // grade-separated roads. Steering never points at a player's coordinates.
@@ -630,7 +668,7 @@ export class Traffic {
             z = o.z - it.z,
             a = x * fx + z * fz
           if (a <= 0.001 || a > 48) continue
-          const clearance = (w + fleet[o.type][0]) * 0.54 + 0.2
+          const clearance = it.pass?.centre && !o.crash ? 1.9 : (w + fleet[o.type][0]) * 0.54 + 0.2
           // During a lane change a leader in the target lane can be
           // outside the narrow cone aligned with the current heading.
           const merging =
@@ -692,8 +730,8 @@ export class Traffic {
     if (preparing && wide && !laneExits(it.edge, it.outer).includes(it.plan)) change()
     if (it.cop && (it.pass || (leader && nearest < 28 && target > leader.speed + 3 && !leader.cop))) {
       if (!it.pass) change()
-      it.pass = this.bypass(it, p, leader, tier)
-      if (it.pass) target = Math.min(target, 13 + tier)
+      it.pass = (it.pass?.centre ? null : this.bypass(it, p, leader)) || this.squeeze(it, leader)
+      if (it.pass) target = Math.min(target, it.pass.centre ? 9 : 13 + tier)
     }
     if (leader) {
       const speed = leader.crash ? 0 : Math.max(0, leader.speed * Math.cos(it.yaw - leader.yaw))
@@ -714,7 +752,7 @@ export class Traffic {
         leader.dir === d &&
         nearest > -0.4 &&
         nearest < 3 &&
-        across(leader.x - it.x, leader.z - it.z, d) > -0.8
+        (it.pass.centre || across(leader.x - it.x, leader.z - it.z, d) > -0.8)
       )
         target = Math.max(target, 2.1)
     }
@@ -762,6 +800,15 @@ export class Traffic {
           it.dodge = (side + drift > 0 ? -1 : 1) * 2.6
           this.onSwerve?.(it, o.entity)
         }
+      }
+    }
+    // Close to the scene the junctions are full of stopped cars and wrecks.
+    if (it.cop && it.body && it.speed > 2) {
+      const reach = clamp(it.speed * 1.25, 16, 36),
+        free = this.chase.clear(it, it.yaw, reach, p.body?.handle)
+      if (free < reach) {
+        target = Math.min(target, Math.sqrt(16 * Math.max(0, free - 1)) + 0.6)
+        if (target < it.speed - 2) brake = 16
       }
     }
     if (it.panic > 0) {
@@ -829,12 +876,14 @@ export class Traffic {
     for (const it of far ? this.vehicles : this.all) {
       const step = it.local ? h : h * 10
       const D = (it.x - p.pos.x) ** 2 + (it.z - p.pos.z) ** 2
-      if (!it.body && it.local && D < 43 ** 2 && it.y > -5) this.activate(it)
+      const reach = it.hunt || (it.cop && it.escorted) ? 76 : it.escort > this.sim.time ? 90 : 43
+      if (!it.body && it.local && D < reach ** 2 && it.y > -5) this.activate(it)
+      if (it.lift && ((!it.hunt && !it.cop) || it.crash)) it.lift = Math.max(0, it.lift - step * 0.8)
       if (it.body) {
         const pos = it.body.translation()
         it.x = pos.x
         it.z = pos.z
-        it.y = pos.y - it.cy
+        it.y = pos.y - it.cy - (it.lift || 0)
       }
       if (it.crash) {
         if (it.cause && this.sim.time - it.causeTime > 7) it.cause = false
@@ -859,8 +908,13 @@ export class Traffic {
         }
         continue
       }
-      if (update) this.think(it, p, it.local ? h * 5 : step, tier)
-      it.q.setFromAxisAngle(Y, it.yaw)
+      if (update) {
+        const time = it.local ? h * 5 : step
+        if (this.chase.active(it, p, time)) this.chase.think(it, p, time, tier)
+        else this.think(it, p, time, tier)
+      }
+      const rise = (it.hunt || it.cop) && it.body ? this.chase.move(it) : null
+      if (rise === null) it.q.setFromAxisAngle(Y, it.yaw)
       const vx = -Math.sin(it.yaw) * it.speed,
         vz = -Math.cos(it.yaw) * it.speed
       if (it.body) {
@@ -869,7 +923,7 @@ export class Traffic {
         b.setRotation(it.q, true)
         b.setAngvel({ x: 0, y: 0, z: 0 }, true)
         const a = it.cop ? 0.24 : 0.48
-        b.setLinvel({ x: mix(v.x, vx, a), y: v.y, z: mix(v.z, vz, a) }, true)
+        b.setLinvel({ x: mix(v.x, vx, a), y: rise ?? v.y, z: mix(v.z, vz, a) }, true)
       } else {
         it.x += vx * step
         it.z += vz * step

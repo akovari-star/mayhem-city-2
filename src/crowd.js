@@ -527,6 +527,22 @@ export class Crowd {
           p.freeze = 0
         }
       }
+      // A patrol that has left the road to chase someone.
+      if (!this.sim.baby && traffic.cops.length && p.record <= 0)
+        for (const it of traffic.cops) {
+          if (!it.hunt || !it.body || it.speed < 2.8 || Math.abs(it.y - p.y) > 1.9) continue
+          const x = p.x - it.x,
+            z = p.z - it.z
+          if (x * x + z * z > 150) continue
+          const fwd = -x * Math.sin(it.yaw) - z * Math.cos(it.yaw),
+            side = x * Math.cos(it.yaw) - z * Math.sin(it.yaw)
+          if (Math.abs(side) < 1.15 && Math.abs(fwd) < 2.5) {
+            this.throw(p, it.body.linvel())
+            break
+          }
+          if (fwd > 0 && Math.abs(side) < 4) p.panic = Math.max(p.panic, 1.2)
+        }
+      if (p.doll || p.jump) continue
       if (p.panic > 0) p.panic -= h
       if (p.state === 'talk') {
         p.freeze -= h

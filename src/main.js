@@ -310,7 +310,14 @@ class Game {
   wall(handle) {
     let w = this.walls.get(handle)
     if (!w) {
-      w = { kind: 'wall', type: 'wall', lid: 'wall:' + handle, value: 400, label: 'Building', meaningful: false }
+      w = {
+        kind: 'wall',
+        type: 'wall',
+        lid: 'wall:' + handle,
+        value: 400,
+        label: 'Building',
+        meaningful: false,
+      }
       this.walls.set(handle, w)
     }
     return w
@@ -325,7 +332,10 @@ class Game {
       this.hud.ticker('Radiator holed. Power fades as it boils. R repairs it.', 3)
     } else if (Math.abs(pull) > 0.035 && Math.sign(pull) !== this.pullNoted) {
       this.pullNoted = Math.sign(pull)
-      this.hud.ticker(pull > 0 ? 'Suspension bent: pulls to the left.' : 'Suspension bent: pulls to the right.', 2.6)
+      this.hud.ticker(
+        pull > 0 ? 'Suspension bent: pulls to the left.' : 'Suspension bent: pulls to the right.',
+        2.6
+      )
     }
   }
   // The ledger reports every recorded event. Billed events raise the heat
@@ -428,10 +438,22 @@ class Game {
         return
       }
       // A vehicle that ran into a wall while dodging carries its own chain.
-      const trigger = other || { kind: 'wall', type: 'wall', lid: 'wall', chain: it.chain, meaningful: false }
+      // A patrol that rams the player pays for its own car.
+      const trigger = it.fault
+        ? { kind: 'traffic', type: 'police', cop: true, lid: it.lid }
+        : other || { kind: 'wall', type: 'wall', lid: 'wall', chain: it.chain, meaningful: false }
       const amount =
-        it.type === 'police' ? 2200 : it.type === 'bus' || it.type === 'truck' ? 1380 : small(it.type) ? 360 : 725
-      const e = this.ledger.record('crash', it, trigger, p || new V(it.x, it.y, it.z), { t: this.sim.time, amount })
+        it.type === 'police'
+          ? 2200
+          : it.type === 'bus' || it.type === 'truck'
+            ? 1380
+            : small(it.type)
+              ? 360
+              : 725
+      const e = this.ledger.record('crash', it, trigger, p || new V(it.x, it.y, it.z), {
+        t: this.sim.time,
+        amount,
+      })
       it.cause = e.root === 'player'
       if (quiet) {
         if (it.cause) audio.crash(0.6, j > 7000)
@@ -565,8 +587,10 @@ class Game {
       s.ready = now + 20
       return
     }
-    if (this.tier >= 2 || this.traffic.cops.length) return this.hud.ticker('No slow motion during a pursuit.', 1.6)
-    if (now < s.ready) return this.hud.ticker(() => t('Slow motion recharging') + ' · ' + Math.ceil(s.ready - now) + ' s', 1.4)
+    if (this.tier >= 2 || this.traffic.cops.length)
+      return this.hud.ticker('No slow motion during a pursuit.', 1.6)
+    if (now < s.ready)
+      return this.hud.ticker(() => t('Slow motion recharging') + ' · ' + Math.ceil(s.ready - now) + ' s', 1.4)
     s.until = now + 5
     s.ready = now + 25
     this.hud.ticker('Slow motion', 1)
@@ -578,7 +602,8 @@ class Game {
     this.arrest = 0
     this.evaded = this.cooling = false
     this.lastOffence = -100
-    this.seen = false
+    this.seen = this.boxed = this.car.pinned = false
+    this.spot = null
     this.traffic.standDown()
     for (let o of this.traffic.vehicles) o.cause = false
     for (let o of this.props.active) o.cause = false
@@ -594,11 +619,18 @@ class Game {
       time = this.sim.time
     if (!this.tier) return
     const t = this.traffic
+    // Has the car got anywhere in the last few seconds?
+    const spot = (this.spot ??= { x: 0, z: 0, since: 0 })
+    if (Math.hypot(c.pos.x - spot.x, c.pos.z - spot.z) > 7)
+      Object.assign(spot, { x: c.pos.x, z: c.pos.z, since: time })
+    c.pinned = time - spot.since > 2.6
     const rate = arrestRate(c, t.cops)
     const report = t.lastKnown
     const leftScene = report && Math.hypot(c.pos.x - report.x, c.pos.z - report.z) > 24
     const quiet = time - this.lastOffence
     if (t.inSight) this.seen = true
+    // Wriggling between bumpers wins some time, not a fresh start.
+    this.boxed = t.cops.some(o => o.slot != null && Math.hypot(o.x - c.pos.x, o.z - c.pos.z) < 8)
     this.escape = !t.inSight && quiet > 3 && leftScene && (this.seen || quiet > 12) ? this.escape + h : 0
     if (this.escape > 7) {
       t.standDown()
@@ -610,7 +642,15 @@ class Game {
     }
     this.behaviour = driving(this, c)
     const previous = this.heat
-    this.heat = coolOff(this.heat, quiet, this.behaviour, this.evaded, rate > 0, h)
+    this.heat = coolOff(
+      this.heat,
+      quiet,
+      this.behaviour,
+      this.evaded,
+      // Waiting it out only works away from the scene and out of their sight.
+      rate > 0 || (this.behaviour === 'stopped' && report && (t.inSight || !leftScene)),
+      h
+    )
     this.cooling = this.heat < previous
     this.tier = levelOf(this.heat)
     if (this.tier < 2 && t.lastKnown) {
@@ -626,7 +666,10 @@ class Game {
       this.hud.event('All clear', 'Your licence lives to disappoint another day.')
       return
     }
-    this.arrest = rate && this.tier >= 2 ? this.arrest + rate * h : Math.max(0, this.arrest - h * 2.7)
+    this.arrest =
+      rate && this.tier >= 2
+        ? this.arrest + rate * h
+        : Math.max(0, this.arrest - h * (this.boxed ? 0.9 : 2.7))
     if (this.arrest >= 4) {
       this.outcome = pick(suspension)
       this.menu.open(5)
@@ -922,7 +965,8 @@ class Game {
   // with a visible message instead of a silent freeze.
   watchDevice() {
     const renderer = this.stage.renderer
-    renderer.onDeviceLost = info => this.halt('The graphics device was lost', info?.message || info?.reason || '')
+    renderer.onDeviceLost = info =>
+      this.halt('The graphics device was lost', info?.message || info?.reason || '')
     renderer.domElement.addEventListener('webglcontextlost', e => {
       e.preventDefault()
       this.halt('The graphics device was lost', 'WebGL context lost')
@@ -990,7 +1034,14 @@ class Game {
       fx.tyre(c, h)
       fx.spray(traffic.all, c, h, this.weather.underfoot())
       fx.update(h, c.pos, this.city.near)
-      this.audio.update(c, traffic, this.input, traffic.inSight ? this.tier : 0, stage.camera, this.weather.now)
+      this.audio.update(
+        c,
+        traffic,
+        this.input,
+        traffic.inSight ? this.tier : 0,
+        stage.camera,
+        this.weather.now
+      )
       this.flash = Math.max(0, this.flash - h * 2.6)
       this.hud.update(c, this, h)
       stage.draw()

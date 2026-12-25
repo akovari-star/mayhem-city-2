@@ -70,7 +70,8 @@ export function coolOff(score, seconds, behaviour, lost, stoppedUnderGuard, h) {
 // Progress is measured in seconds of a full cordon. A single patrol can
 // complete a traffic stop, but only if the driver stays put twice as long.
 export function arrestRate(car, cops) {
-  if (car.kph > 7) return 0
+  // A driver who only rocks to and fro on the spot is not getting away either.
+  if (car.kph > (car.pinned ? 24 : 7)) return 0
   let stopped = false
   for (let i = 0; i < cops.length; i++) {
     const a = cops[i]
@@ -79,7 +80,7 @@ export function arrestRate(car, cops) {
       z = a.z - car.pos.z
     const range = Math.hypot(x, z)
     if (range > 12) continue
-    if (range <= 10 && a.speed < 1.6 && car.kph < 2) stopped = true
+    if (range <= 10 && a.speed < 1.6 && (car.kph < 2 || car.pinned)) stopped = true
     for (let j = 0; j < i; j++) {
       const b = cops[j]
       if (b.crash || !b.sight || b.speed > 4 || Math.abs(b.y - car.pos.y) > 2.2) continue

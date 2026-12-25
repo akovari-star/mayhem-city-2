@@ -26,6 +26,7 @@
     "test:boot": "node test/boot.mjs",
     "test:scenery": "node test/scenery.mjs",
     "test:weather": "node test/weather.mjs",
+    "test:chase": "node test/chase.mjs",
     "bench": "node test/bench.mjs"
   },
   "dependencies": {

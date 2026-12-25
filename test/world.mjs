@@ -146,6 +146,13 @@ try {
   const slapstick = await exec(() => {
     const g = game
     g.restart()
+    // An empty road: the queue from before and the patrols that made the arrest
+    // may stand between the car and the delivery worker.
+    const tr = g.traffic,
+      saved = tr.vehicles,
+      police = tr.patrols
+    for (const a of saved) tr.deactivate(a)
+    tr.vehicles = tr.patrols = []
     g.transport({ x: 2.17, z: 34 })
     g.menu.close()
     g.paused = true
@@ -180,7 +187,11 @@ try {
     g.crowd.throw = toss
     const check = { ragdoll: !!p.doll, pizza }
     runSim(750)
-    return { ...check, after: p.state, left: !!p.doll }
+    const result = { ...check, after: p.state, left: !!p.doll }
+    tr.vehicles = saved
+    tr.patrols = police
+    tr.arrive(g.car)
+    return result
   })
   assert.ok(slapstick.ragdoll && slapstick.pizza === 10 && slapstick.after !== 'recover' && !slapstick.left)
   const cycle = await exec(() => {

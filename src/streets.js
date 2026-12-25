@@ -114,12 +114,14 @@ export function roadFor(it) {
 }
 export function reportAt(car) {
   const { x, z, y } = car.pos,
-    v = car.kph > 6 ? car.vel : car.front
+    // Rocking to and fro between two bumpers is not a direction of travel.
+    settled = car.kph <= 6 || car.pinned,
+    v = settled ? car.front : car.vel
   let d = Math.abs(v.z) > Math.abs(v.x) ? (v.z > 0 ? 2 : 0) : v.x > 0 ? 3 : 1
   const gx = clamp(grid(x), -500, 500),
     gz = clamp(grid(z), -700, 700)
   // After a spin the bonnet may point at a shop instead of along the road.
-  if (car.kph <= 6 && x >= -511) {
+  if (settled && x >= -511) {
     if (Math.abs(x - gx) + 10 < Math.abs(z - gz)) d = v.z > 0 ? 2 : 0
     if (Math.abs(z - gz) + 10 < Math.abs(x - gx)) d = v.x > 0 ? 3 : 1
   }
@@ -140,7 +142,7 @@ export function reportAt(car) {
     rear = at(d === 3 ? -400 : 300, -300)
     front = at(d === 3 ? 300 : -400, -300)
   }
-  return { x, z, d, rear, front, coast, moving: car.kph > 9, speed: car.kph / 3.6 }
+  return { x, z, d, rear, front, coast, moving: car.kph > 9 && !car.pinned, speed: car.kph / 3.6 }
 }
 
 // Extrapolate a radio report along connected streets for at most two

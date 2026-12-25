@@ -25,7 +25,7 @@ A 3D driving game for computers, phones and tablets. To keep a copy, download **
 
 ## Pursuits
 
-One star is a warning. At two stars a patrol sets off, rising to six units at ten stars. Officers can use an empty oncoming lane to pass queues. You have four seconds to break out of a cordon. A single nearby officer can arrest you if you stay put for eight seconds. Drive legally to lose stars, or get away from the last sighting and stay out of view.
+One star is a warning. At two stars a patrol sets off, rising to six units at ten stars. Officers can use an empty oncoming lane to pass queues. Once they see you close by, they leave the lanes: they drive round standing cars and follow you over pavements and through parks. At two or three stars they stay behind you; from four they push and try to box you in. You have four seconds to break out of a cordon. A single nearby officer can arrest you if you stay put for eight seconds. Your stars don't fade while you wait at the scene or in plain sight. Drive legally to lose stars, or get away from the last sighting and stay out of view.
 
 ## Development
 
@@ -43,6 +43,7 @@ Use Node.js 22 and run `npm ci` on a fresh checkout. `npm run dev` starts the de
 | `npm run test:weather` | Rain that comes and goes, wet roads, covered places, replay |
 | `npm run test:release` | Offline version with WebGPU, WebGL and touch |
 | `npm run test:mc2` | Replay during free driving |
+| `npm run test:chase` | Patrols off their lanes: driving round obstacles, stopping beside you, going back |
 | `node test/pursuit.mjs`, `node test/world.mjs` | Pursuit, arrest, escape and city events |
 | `npm run test:baby`, `npm run test:language` | Baby mode and switching languages |
 
