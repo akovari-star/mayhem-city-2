@@ -1,8 +1,8 @@
 // Offline copy of the installed game. scripts/package.mjs fills in the version
 // and the file list. A new version is stored in the background and takes over
 // the next time the game starts, never during a drive.
-const VERSION = 'mayhem-city-2-95acff6aebb9'
-const FILES = ["./","./assets/index-BgzaND2m.js","./assets/index-Ccmq2U4Q.css","./icon-180.png","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./manifest.webmanifest"]
+const VERSION = 'mayhem-city-2-932dad8c3260'
+const FILES = ["./","./assets/index-BvEujgM9.js","./assets/index-Ccmq2U4Q.css","./icon-180.png","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./manifest.webmanifest"]
 
 self.addEventListener('install', event => {
   event.waitUntil(
