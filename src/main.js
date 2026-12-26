@@ -1,5 +1,5 @@
 import { language, setLanguage, t, decimal, number, tagline } from './i18n.js'
-import { levelOf, offence, driving, coolOff, arrestRate } from './wanted.js'
+import { levelOf, offence, driving, coolOff, arrestRate, arrestTime, escapeTime } from './wanted.js'
 import '@fontsource/barlow/900-italic.css'
 import '@fontsource/barlow-condensed/700.css'
 import '@fontsource/anton/400.css'
@@ -533,6 +533,19 @@ class Game {
       this.lastMessage = now
     }
   }
+  // With a patrol watching there is no mechanic and no way out through the map.
+  // A driver whom nobody comes to fetch is let go after a while.
+  get watched() {
+    return (
+      !this.settings.baby &&
+      this.tier >= 2 &&
+      (this.arrest > 0 || (this.traffic.inSight && this.stranded < 12))
+    )
+  }
+  refused() {
+    if (this.watched) this.hud.ticker('Not while the police can see you.', 2)
+    return this.watched
+  }
   repair(silent = false) {
     this.car.repair()
     this.model.repair()
@@ -632,7 +645,7 @@ class Game {
     // Wriggling between bumpers wins some time, not a fresh start.
     this.boxed = t.cops.some(o => o.slot != null && Math.hypot(o.x - c.pos.x, o.z - c.pos.z) < 8)
     this.escape = !t.inSight && quiet > 3 && leftScene && (this.seen || quiet > 12) ? this.escape + h : 0
-    if (this.escape > 7) {
+    if (this.escape > escapeTime(this.tier)) {
       t.standDown()
       this.seen = false
       this.escape = 0
@@ -667,10 +680,8 @@ class Game {
       return
     }
     this.arrest =
-      rate && this.tier >= 2
-        ? this.arrest + rate * h
-        : Math.max(0, this.arrest - h * (this.boxed ? 0.9 : 2.7))
-    if (this.arrest >= 4) {
+      rate && this.tier >= 2 ? this.arrest + rate * h : Math.max(0, this.arrest - h * (this.boxed ? 0.6 : 2))
+    if (this.arrest >= arrestTime) {
       this.outcome = pick(suspension)
       this.menu.open(5)
     } else if (t.inSight && time > this.reportAt) {
@@ -729,10 +740,10 @@ class Game {
         this.hud.ticker(['Chase camera', 'High camera', 'Bonnet camera', 'Low camera'][stage.mode], 1.2)
         break
       case 'KeyR':
-        this.repair()
+        if (!this.refused()) this.repair()
         break
       case 'KeyF':
-        this.recover()
+        if (!this.refused()) this.recover()
         break
       case 'KeyV':
         menu.open(1)
@@ -941,7 +952,12 @@ class Game {
       this.hud.event('Unexpected ferry', 'The brochure was quite clear about buoyancy.')
     }
     if (c.damage === 100 && this.hud.notice <= 0)
-      this.hud.ticker('Engine sulking. Press R to repair or F to recover.', 1)
+      this.hud.ticker(
+        this.watched
+          ? 'Engine sulking. No mechanic while the police can see you.'
+          : 'Engine sulking. Press R to repair or F to recover.',
+        1
+      )
     else if (c.up.y < 0.3 && this.stranded > 1.3)
       this.hud.ticker('Wheels usually go underneath. Press F to recover.', 1.4)
     this.pursuit(dt)

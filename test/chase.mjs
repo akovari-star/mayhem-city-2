@@ -50,6 +50,7 @@ try {
         c = g.car,
         t = g.traffic
       g.restart()
+      g.menu.close()
       g.transport({ x, z, yaw, y })
       g.paused = true
       window.stars(7)
@@ -61,7 +62,7 @@ try {
         if (t.inSight && g.heat < heat - 1e-6) faded++
         heat = g.heat
         for (const o of t.cops) low = Math.min(low, o.y)
-        return g.menu.index === 5 && g.arrest >= 4
+        return g.menu.index === 5
       })
       const result = {
         name,
@@ -71,7 +72,6 @@ try {
         moved: Math.hypot(c.pos.x - x, c.pos.z - z),
         damage: c.damage,
       }
-      g.menu.close?.()
       return result
     })
   )
@@ -163,6 +163,33 @@ try {
       })
       out['tier' + tier] = { nearest, fastest, wrecked: !!cop.crash, damage: c.damage }
     }
+    // No mechanic and no way out through the keys while a patrol is watching.
+    {
+      setup(5, 26, false)
+      g.input = { gas: 0, brake: 0, steer: 0, hand: true }
+      window.advance(1)
+      const press = () => {
+        c.damage = 40
+        g.paused = false // the keys are dead in a paused game
+        const { x, z } = c.pos
+        g.action('KeyR')
+        const repaired = c.damage < 40
+        g.action('KeyF')
+        const moved = Math.hypot(g.car.body.translation().x - x, g.car.body.translation().z - z) > 0.01
+        g.paused = true
+        return { repaired, moved }
+      }
+      const seen = t.inSight
+      out.watched = { seen, ...press() }
+      // Nobody comes for a driver who has been stuck for long.
+      g.stranded = 20
+      g.arrest = 0
+      out.forgotten = press()
+      t.inSight = false
+      g.stranded = 0
+      g.arrest = 0
+      out.hidden = press()
+    }
     // Out of sight for good: the unit goes back to the lanes.
     {
       const { cop } = setup(5, 26, false)
@@ -181,6 +208,13 @@ try {
   assert.ok(staged.tier2.nearest > 6, 'two stars: the patrol keeps its distance')
   assert.ok(staged.tier6.nearest < 6, 'six stars: the patrol closes in')
   assert.ok(staged.tier6.fastest < 66, 'a push must not turn into a tow')
+  assert.deepEqual(
+    staged.watched,
+    { seen: true, repaired: false, moved: false },
+    'no repair or recovery in plain sight'
+  )
+  assert.ok(staged.hidden.repaired, 'out of sight the mechanic is back')
+  assert.ok(staged.forgotten.repaired, 'a stranded driver must not be locked in')
   assert.equal(staged.back.began, 'chase')
   assert.ok(staged.back.back !== null, 'a released unit must return to its lane')
   assert.deepEqual(errors, [])

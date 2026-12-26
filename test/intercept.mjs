@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { R, Physics, V, dt } from '../src/sim.js'
 import { Traffic } from '../src/traffic.js'
 import { reportAt, predict, streets } from '../src/streets.js'
-import { arrestRate, coolOff, levelOf } from '../src/wanted.js'
+import { arrestRate, arrestTime, coolOff, levelOf } from '../src/wanted.js'
 await R.init()
 const sim = new Physics()
 sim.box(0, -0.5, 0, 1800, 1, 1600)
@@ -18,9 +18,9 @@ const p = {
 }
 const rear = { x: 2, y: 0, z: 42, sight: true, speed: 0 }
 const side = { ...rear, x: 10, z: 34 }
-assert.equal(arrestRate(p, [rear]), 0.5)
+assert.equal(arrestRate(p, [rear]), 0.6)
 assert.equal(arrestRate(p, [rear, side]), 1)
-assert.equal(arrestRate(p, [rear, { ...side, sight: false }]), 0.5)
+assert.equal(arrestRate(p, [rear, { ...side, sight: false }]), 0.6)
 assert.equal(arrestRate(p, [{ ...rear, crash: 1 }]), 0)
 assert.equal(arrestRate(p, [{ ...rear, y: 6 }]), 0)
 p.kph = 5
@@ -39,14 +39,14 @@ p.vel.z = 0
 let heat = 8,
   held = 0
 t.report(p, 8)
-for (let i = 0; i < 4200 && held < 4; i++) {
+for (let i = 0; i < 4200 && held < arrestTime; i++) {
   t.step(dt, p, levelOf(heat))
   sim.step()
   const rate = arrestRate(p, t.cops)
   heat = coolOff(heat, sim.time, 'stopped', false, rate > 0, dt)
   held = rate ? held + rate * dt : Math.max(0, held - dt * 2.7)
 }
-assert.ok(held >= 4, 'normal patrols should reach the reported location and complete the stop')
+assert.ok(held >= arrestTime, 'normal patrols should reach the reported location and complete the stop')
 console.log('Full fleet, stationary traffic stop after', sim.time.toFixed(2), 'seconds')
 t.standDown()
 const edge = streets.find(e => e.from.x === 100 && e.from.z === 100 && e.d === 0)

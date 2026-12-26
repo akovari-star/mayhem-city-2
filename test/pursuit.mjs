@@ -211,7 +211,7 @@ try {
   })
   console.log(stop)
   assert.equal(stop.maxEscape, 0)
-  assert.ok(stop.report === 5 && stop.arrest >= 4 && stop.elapsed > 7)
+  assert.ok(stop.report === 5 && stop.arrest >= 3 && stop.elapsed > 6)
   await page.keyboard.press('Enter')
   assert.ok(await page.evaluate(() => !game.paused && !game.tier && !game.arrest))
   assert.deepEqual(errors, [])

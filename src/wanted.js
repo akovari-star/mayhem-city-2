@@ -5,7 +5,10 @@ import { roadWidth, signal, nearestCurve, curvePoint, bridge } from './map.js'
 // in fractions of a star, with a cap on cascades from one impact.
 export const maxStars = 10
 export const levelOf = score => Math.min(maxStars, Math.ceil(Math.max(0, score - 1e-8)))
-export const unitsFor = level => [0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 6][level]
+export const unitsFor = level => [0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 8][level]
+// Seconds in a full cordon until the arrest, and out of sight until they give up.
+export const arrestTime = 3
+export const escapeTime = level => 8 + level * 0.7
 export function offence(score, cost, seconds) {
   const size = clamp(0.13 + Math.sqrt(Math.max(0, cost)) * 0.009, 0.16, 0.53)
   return Math.min(maxStars, score + size * (seconds < 0.65 ? 0.42 : 1))
@@ -63,15 +66,15 @@ export function driving(game, car) {
 // outrunning a chase also works, but the wanted level then fades more slowly.
 export function coolOff(score, seconds, behaviour, lost, stoppedUnderGuard, h) {
   if (seconds < 3 || stoppedUnderGuard) return score
-  const rate = behaviour === 'clean' ? 0.115 : behaviour === 'stopped' && seconds > 7 ? 0.051 : 0
-  return Math.max(0, score - h * Math.max(rate, lost ? 0.068 : seconds > 16 && score <= 1 ? 0.028 : 0))
+  const rate = behaviour === 'clean' ? 0.085 : behaviour === 'stopped' && seconds > 7 ? 0.035 : 0
+  return Math.max(0, score - h * Math.max(rate, lost ? 0.052 : seconds > 16 && score <= 1 ? 0.028 : 0))
 }
 
 // Progress is measured in seconds of a full cordon. A single patrol can
-// complete a traffic stop, but only if the driver stays put twice as long.
+// complete a traffic stop too, but it needs a little longer.
 export function arrestRate(car, cops) {
   // A driver who only rocks to and fro on the spot is not getting away either.
-  if (car.kph > (car.pinned ? 24 : 7)) return 0
+  if (car.kph > (car.pinned ? 24 : 10)) return 0
   let stopped = false
   for (let i = 0; i < cops.length; i++) {
     const a = cops[i]
@@ -92,5 +95,5 @@ export function arrestRate(car, cops) {
       if (x * bx + z * bz < 0.26 * range * dist || car.damage >= 100 || car.up.y < 0.3) return 1
     }
   }
-  return stopped ? 0.5 : 0
+  return stopped ? 0.6 : 0
 }

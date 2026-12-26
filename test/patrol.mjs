@@ -51,7 +51,7 @@ assert.equal(heat, 10)
 assert.equal(levels.size, 10)
 assert.deepEqual(
   Array.from({ length: 11 }, (_, i) => unitsFor(i)),
-  [0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 6]
+  [0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 8]
 )
 for (const e of streets)
   assert.ok(
@@ -91,9 +91,9 @@ t.report(p, 1)
 for (let i = 0; i < 750; i++) tick(1)
 assert.equal(t.cops.length, 0)
 t.report(p, 2)
-for (let i = 0; i < 485; i++) tick(2)
+for (let i = 0; i < 345; i++) tick(2)
 assert.equal(t.cops.length, 0)
-for (let i = 0; i < 45; i++) tick(2)
+for (let i = 0; i < 30; i++) tick(2)
 assert.equal(t.cops.length, 1)
 let prior = 1,
   last = 0
@@ -101,12 +101,12 @@ t.report(p, 10)
 for (let i = 0; i < 1930; i++) {
   tick(10)
   if (t.cops.length > prior) {
-    assert.ok(i - last > 250, 'staggered response')
+    assert.ok(i - last > 200, 'staggered response')
     last = i
     prior = t.cops.length
   }
 }
-assert.equal(t.cops.length, 6)
+assert.equal(t.cops.length, 8)
 assert.ok(t.cops.some(o => o.role === 'cross' || o.crossed))
 const before = coords()
 for (const x of [-700, 502, 0]) {

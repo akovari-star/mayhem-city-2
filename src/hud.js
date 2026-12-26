@@ -1,6 +1,7 @@
 import { t, language, number, pounds, tagline } from './i18n.js'
 import './ui.css'
 import { route, units, line } from './navigation.js'
+import { arrestTime } from './wanted.js'
 import { TAU, clamp, random } from './sim.js'
 import { roadsX, roadsZ, roadWidth, bridge, ramps, places, district, causeway } from './map.js'
 export const $ = s => document.querySelector(s)
@@ -711,7 +712,7 @@ export class Hud {
       $('#report').classList.toggle('show', tier > 0)
       $('#bustedMeter').hidden = !arrest
     }
-    if (arrest) $('#bustedMeter div').style.width = (100 * arrest) / 4 + '%'
+    if (arrest) $('#bustedMeter div').style.width = Math.min(100, (100 * arrest) / arrestTime) + '%'
     $('#flare').style.opacity = game.flash
   }
 }

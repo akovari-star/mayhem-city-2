@@ -4,6 +4,7 @@ import { PlayerModel } from './car.js'
 import { places, district } from './map.js'
 import { units } from './navigation.js'
 import { $, icon } from './hud.js'
+import { arrestTime } from './wanted.js'
 import { t, language, number, pounds, decimal, tagline } from './i18n.js'
 import { hasTouch } from './touch.js'
 import { RANGES, Tilt } from './tilt.js'
@@ -125,6 +126,7 @@ export class Menu {
         return
       }
       if (car !== undefined) {
+        if (g.refused()) return this.close()
         g.changeCar(+car)
         this.close()
         return
@@ -172,11 +174,11 @@ export class Menu {
           this.close()
           break
         case 'repair':
-          g.repair()
+          if (!g.refused()) g.repair()
           this.close()
           break
         case 'recover':
-          g.recover()
+          if (!g.refused()) g.recover()
           this.close()
           break
         case 'route':
@@ -184,7 +186,7 @@ export class Menu {
           this.close()
           break
         case 'drive':
-          g.travel(places[this.selected])
+          if (!g.refused()) g.travel(places[this.selected])
           this.close()
           break
         case 'restart':
@@ -198,7 +200,7 @@ export class Menu {
     })
   }
   close() {
-    if (this.index === 5 && this.game.arrest >= 4) return
+    if (this.index === 5 && this.game.arrest >= arrestTime) return
     this.index = -1
     $('#overlay').hidden = true
     $('#hud').hidden = false
@@ -212,7 +214,7 @@ export class Menu {
     document.activeElement?.blur()
   }
   open(i = 0) {
-    if (this.index === 5 && this.game.arrest >= 4) i = 5
+    if (this.index === 5 && this.game.arrest >= arrestTime) i = 5
     const g = this.game
     g.paused = true
     g.awake.set(false)
@@ -296,7 +298,7 @@ export class Menu {
         this.select(j)
       }
     } else if (i === 3) {
-      el.innerHTML = `<div class="split"><div><div class="eyebrow">${t(baby ? 'Baby mode' : 'The Highway Code')}</div><h1>${t('Controls')}</h1><p>${t(baby ? 'Drive through the golden stars!' : 'Explore freely. Take a jump, clip a fruit stall or find out what the council paid for those traffic lights.')}</p><p>${t(baby ? 'Take your time. People hop aside and nobody chases you. Let go of the accelerator to slow down. Pick Repair to fix your car.' : 'One star is a warning. At two, a patrol heads your way. Ten stars means six units, and they follow you off the road. Drive legally to lose stars or get out of sight. Waiting in plain view won’t help. You’re caught after four seconds boxed in, or eight stopped beside a single patrol.')}</p>${hasTouch() ? '<p>' + t('On a phone, the pedals can be held for as long as you like. In Settings you can switch from the arrow buttons to tilting: turn the phone like a steering wheel.') + '</p>' : ''}</div><div>${bindingsList(baby ? bindings.filter(([label]) => label !== 'Handbrake') : bindings)}</div></div>`
+      el.innerHTML = `<div class="split"><div><div class="eyebrow">${t(baby ? 'Baby mode' : 'The Highway Code')}</div><h1>${t('Controls')}</h1><p>${t(baby ? 'Drive through the golden stars!' : 'Explore freely. Take a jump, clip a fruit stall or find out what the council paid for those traffic lights.')}</p><p>${t(baby ? 'Take your time. People hop aside and nobody chases you. Let go of the accelerator to slow down. Pick Repair to fix your car.' : 'One star is a warning. At two, a patrol heads your way. Ten stars means eight units, and they follow you off the road. Drive legally to lose stars or get out of sight. While they can see you there are no repairs, no recovery and no fast travel. You’re caught after three seconds boxed in, or five stopped beside a single patrol.')}</p>${hasTouch() ? '<p>' + t('On a phone, the pedals can be held for as long as you like. In Settings you can switch from the arrow buttons to tilting: turn the phone like a steering wheel.') + '</p>' : ''}</div><div>${bindingsList(baby ? bindings.filter(([label]) => label !== 'Handbrake') : bindings)}</div></div>`
     } else if (i === 4) {
       const { steering, tiltSpeed, tiltZero } = g.settings
       const settings = [

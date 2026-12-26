@@ -25,7 +25,7 @@ A 3D driving game for computers, phones and tablets. To keep a copy, download **
 
 ## Pursuits
 
-One star is a warning. At two stars a patrol sets off, rising to six units at ten stars. Officers can use an empty oncoming lane to pass queues. Once they see you close by, they leave the lanes: they drive round standing cars and follow you over pavements and through parks. At two or three stars they stay behind you; from four they push and try to box you in. You have four seconds to break out of a cordon. A single nearby officer can arrest you if you stay put for eight seconds. Your stars don't fade while you wait at the scene or in plain sight. Drive legally to lose stars, or get away from the last sighting and stay out of view.
+One star is a warning. At two stars a patrol sets off, rising to eight units at ten stars. Officers can use an empty oncoming lane to pass queues. Once they see you close by, they leave the lanes: they drive round standing cars and follow you over pavements and through parks. At two stars they stay behind you; from three they push, pull across your path and try to box you in, and from five they aim for your rear corners to turn you round. You have three seconds to break out of a cordon. A single nearby officer can arrest you if you stay put for five seconds. While a patrol can see you there are no repairs, no recovery, no change of car and no fast travel. Your stars don't fade while you wait at the scene or in plain sight. Drive legally to lose stars, or get away from the last sighting and stay out of view.
 
 ## Development
 

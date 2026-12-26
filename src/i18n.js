@@ -68,8 +68,8 @@ export const hu = {
   'The Highway Code': 'KRESZ kezdőknek',
   'Explore freely. Take a jump, clip a fruit stall or find out what the council paid for those traffic lights.':
     'Tiéd a város. Ugrass egyet, súrolj egy gyümölcsös standot, vagy derítsd ki, mennyit fizetett a város azokért a lámpákért.',
-  'One star is a warning. At two, a patrol heads your way. Ten stars means six units, and they follow you off the road. Drive legally to lose stars or get out of sight. Waiting in plain view won’t help. You’re caught after four seconds boxed in, or eight stopped beside a single patrol.':
-    'Egy csillag még csak figyelmeztetés. Kettőnél elindul egy járőr, tíznél már hat egység üldözhet, és az úton kívülre is követnek. Vezess szabályosan, hogy csökkenjen a körözés, vagy tűnj el a szemük elől. Ha a szemük láttára várakozol, az nem segít. Ha beszorítanak, négy másodperc alatt elfognak. Egyetlen járőrnek is elég nyolc másodperc, ha mellette állsz.',
+  'One star is a warning. At two, a patrol heads your way. Ten stars means eight units, and they follow you off the road. Drive legally to lose stars or get out of sight. While they can see you there are no repairs, no recovery and no fast travel. You’re caught after three seconds boxed in, or five stopped beside a single patrol.':
+    'Egy csillag még csak figyelmeztetés. Kettőnél elindul egy járőr, tíznél már nyolc egység üldözhet, és az úton kívülre is követnek. Vezess szabályosan, hogy csökkenjen a körözés, vagy tűnj el a szemük elől. Amíg látnak, nincs javítás, visszatétel és gyorsutazás. Ha beszorítanak, három másodperc alatt elfognak. Egyetlen járőrnek is elég öt másodperc, ha mellette állsz.',
   'Drive & steer': 'Vezetés és kormányzás',
   'Brake, then reverse': 'Fékezés, majd tolatás',
   Handbrake: 'Kézifék',
@@ -157,6 +157,9 @@ export const hu = {
   'DISPATCH PENDING': 'RIASZTÁSRA VÁRNAK',
   'Engine sulking. Press R to repair or F to recover.':
     'A motor megsértődött. Javítás az R-rel, vissza az útra az F-fel.',
+  'Engine sulking. No mechanic while the police can see you.':
+    'A motor megsértődött. Amíg a rendőrök látnak, nincs szerelő.',
+  'Not while the police can see you.': 'Amíg a rendőrök látnak, ez nem megy.',
   'Wheels usually go underneath. Press F to recover.':
     'A kerekek helye általában alul van. Az F-fel visszakerülsz az útra.',
 

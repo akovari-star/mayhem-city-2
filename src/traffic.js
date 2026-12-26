@@ -221,7 +221,8 @@ export class Traffic {
     for (const o of this.vehicles) {
       if (
         o.body &&
-        (!o.local || o.range > (o.crash ? 95 : o.cop || o.hunt || o.escort > this.sim.time ? 92 : 56) ** 2)
+        (!o.local ||
+          o.range > (o.crash ? 95 : o.hunt ? 124 : o.cop || o.escort > this.sim.time ? 104 : 56) ** 2)
       )
         this.deactivate(o)
     }
@@ -279,7 +280,7 @@ export class Traffic {
     // Pushing and boxing in are part of the job of a chasing patrol. Only a real
     // crash puts it out of action.
     if ((it.hunt || it.cop) && !it.crash) {
-      if (dv < (o?.cop ? 10 : o?.kind === 'player' ? 7.5 : 6)) {
+      if (dv < (o?.cop ? 10 : o?.kind === 'player' ? 9.5 : 6)) {
         if (dv > 1.6) this.fx.burst(p, 'sparks', 8, 4)
         return
       }
@@ -363,7 +364,7 @@ export class Traffic {
   }
   report(car, tier) {
     if (tier < 2) return
-    if (!this.lastKnown) this.next = 5.5 - 0.25 * tier
+    if (!this.lastKnown) this.next = 4 - 0.2 * tier
     this.observedAt = this.sim.time
     this.goal = this.lastKnown = reportAt(car)
   }
@@ -386,7 +387,7 @@ export class Traffic {
       z = p.pos.z - it.z,
       y = p.pos.y + 0.45 - it.y - 1
     const length = Math.hypot(x, y, z)
-    if (length > 65 + 4 * tier || Math.abs(y) > 6) return false
+    if (length > 80 + 5 * tier || Math.abs(y) > 6) return false
     if (length < 3) return true
     if (-Math.sin(it.yaw) * x - Math.cos(it.yaw) * z < -10 && length > 29) return false
     const hit = this.sim.world.castRay(
@@ -427,7 +428,7 @@ export class Traffic {
       if (
         !this.inSight &&
         this.cops.length &&
-        this.patrols.some(o => !o.cop && !o.crash && dist(o, player.pos) < 55 && this.sees(o, player, tier))
+        this.patrols.some(o => !o.cop && !o.crash && dist(o, player.pos) < 75 && this.sees(o, player, tier))
       )
         this.inSight = true
       if (this.inSight) this.report(player, tier)
@@ -464,7 +465,7 @@ export class Traffic {
       this.cops.splice(this.cops.indexOf(relief), 1)
       this.release(relief)
     }
-    this.next = 6.9 - tier * 0.42
+    this.next = 4.8 - tier * 0.26
     chosen.cop = true
     chosen.role = crossing ? 'cross' : 'tail'
     chosen.crossed = false
@@ -537,7 +538,7 @@ export class Traffic {
       d = it.dir,
       v = it.vert
     let reach = remaining(it)
-    let target = it.cop ? 17 + tier * 1.94 : Math.min(it.desired, 50 / 3.6)
+    let target = it.cop ? 19 + tier * 2.2 : Math.min(it.desired, 50 / 3.6)
     let yaw = d * half
     if (e.coast) {
       let i = it.coast
@@ -876,7 +877,7 @@ export class Traffic {
     for (const it of far ? this.vehicles : this.all) {
       const step = it.local ? h : h * 10
       const D = (it.x - p.pos.x) ** 2 + (it.z - p.pos.z) ** 2
-      const reach = it.hunt || (it.cop && it.escorted) ? 76 : it.escort > this.sim.time ? 90 : 43
+      const reach = it.hunt ? 116 : it.cop && it.escorted ? 90 : it.escort > this.sim.time ? 100 : 43
       if (!it.body && it.local && D < reach ** 2 && it.y > -5) this.activate(it)
       if (it.lift && ((!it.hunt && !it.cop) || it.crash)) it.lift = Math.max(0, it.lift - step * 0.8)
       if (it.body) {
