@@ -128,7 +128,7 @@
   <script>
       ;(async () => {
         const bar = document.querySelector('#boot i')
-        const [styles, code] = ["./assets/index-Ccmq2U4Q.css","./assets/index-BvEujgM9.js"]
+        const [styles, code] = ["./assets/index-Ccmq2U4Q.css","./assets/index-Cqu5ao63.js"]
         let bytes = 0
         const download = async url => {
           const reader = (await fetch(url)).body.getReader()
@@ -136,7 +136,7 @@
             const { done, value } = await reader.read()
             if (done) return
             bytes += value.length
-            const percent = Math.min(30, Math.round((30 * bytes) / 4446561))
+            const percent = Math.min(30, Math.round((30 * bytes) / 4455597))
             bar.style.setProperty('--done', percent / 100)
             bar.setAttribute('aria-valuenow', percent)
           }
